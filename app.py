@@ -557,25 +557,6 @@ def session_info(code):
     })
 
 
-def init_db():
-    """Initialize database and create admin user"""
-    with app.app_context():
-        db.create_all()
-        
-        # Create admin user if doesn't exist
-        admin_username = os.getenv('ADMIN_USERNAME', 'admin')
-        admin_password = os.getenv('ADMIN_PASSWORD', 'admin')
-        
-        if not User.query.filter_by(username=admin_username).first():
-            admin = User(
-                username=admin_username,
-                password_hash=generate_password_hash(admin_password)
-            )
-            db.session.add(admin)
-            db.session.commit()
-            print(f"Admin user created: {admin_username}")
-
-
 # Error handlers
 @app.errorhandler(404)
 def page_not_found(e):
@@ -583,5 +564,7 @@ def page_not_found(e):
 
 
 if __name__ == '__main__':
+    # For local development only
+    from init_db import init_db
     init_db()
     app.run(port=3000, host='0.0.0.0')
