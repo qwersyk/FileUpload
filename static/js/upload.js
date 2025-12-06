@@ -158,6 +158,10 @@ document.getElementById('fileUploadForm').addEventListener('submit', async (e) =
             if (result.success) {
                 showNotification(`${file.name} uploaded successfully`, 'success');
             } else {
+                if (result.redirect) {
+                    window.location.href = result.redirect;
+                    return;
+                }
                 showNotification(`Failed to upload ${file.name}: ${result.error}`, 'error');
             }
         } catch (error) {
@@ -197,6 +201,10 @@ document.getElementById('urlUploadForm').addEventListener('submit', async (e) =>
             e.target.reset();
             setTimeout(() => location.reload(), 1000);
         } else {
+            if (result.redirect) {
+                window.location.href = result.redirect;
+                return;
+            }
             showNotification(result.error || 'Failed to save URL', 'error');
             submitBtn.disabled = false;
             submitBtn.innerHTML = '<i class="fas fa-save"></i> Save URL';
@@ -232,6 +240,10 @@ document.getElementById('textUploadForm').addEventListener('submit', async (e) =
             e.target.reset();
             setTimeout(() => location.reload(), 1000);
         } else {
+            if (result.redirect) {
+                window.location.href = result.redirect;
+                return;
+            }
             showNotification(result.error || 'Failed to save text', 'error');
             submitBtn.disabled = false;
             submitBtn.innerHTML = '<i class="fas fa-save"></i> Save Text';

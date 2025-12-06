@@ -333,7 +333,8 @@ def upload_page(code):
     
     # Check admin_only access
     if session.admin_only and not current_user.is_authenticated:
-        abort(403)
+        flash('Admin access required. Please login.', 'error')
+        return redirect(url_for('login', next=request.url))
     
     return render_template('upload.html', session=session, valid=valid, error=error)
 
@@ -344,7 +345,7 @@ def upload_file(code):
     
     # Check admin_only access
     if session.admin_only and not current_user.is_authenticated:
-        return jsonify({'success': False, 'error': 'Admin access required'}), 403
+        return jsonify({'success': False, 'error': 'Admin access required', 'redirect': url_for('login')}), 403
     
     # Check PIN
     pin = request.form.get('pin')
@@ -461,7 +462,8 @@ def download_file(code, upload_id):
     
     # Check admin_only access
     if session.admin_only and not current_user.is_authenticated:
-        abort(403)
+        flash('Admin access required. Please login.', 'error')
+        return redirect(url_for('login', next=request.url))
     
     # Check PIN in query params for direct download links
     if session.pin_code:
