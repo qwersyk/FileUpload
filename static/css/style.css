@@ -1073,37 +1073,6 @@ h4 { font-size: 1.125rem; font-weight: 600; line-height: 1.4; }
     border: 1px solid var(--border);
 }
 
-.alert-warning {
-    background: var(--surface-hover);
-    color: var(--text);
-    border: 1px solid var(--border-dark);
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-}
-
-.alert-warning i {
-    font-size: 1.125rem;
-    margin-top: 0.125rem;
-    flex-shrink: 0;
-}
-
-.alert-warning div {
-    flex: 1;
-}
-
-.alert-warning strong {
-    display: block;
-    margin-bottom: 0.25rem;
-    font-weight: 600;
-}
-
-.alert-warning p {
-    margin: 0;
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-}
-
 .badge {
     display: inline-flex;
     align-items: center;

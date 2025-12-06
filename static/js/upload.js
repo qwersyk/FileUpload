@@ -143,7 +143,12 @@ document.getElementById('fileUploadForm').addEventListener('submit', async (e) =
             if (result.success) {
                 showNotification(`${file.name} uploaded successfully`, 'success');
             } else {
-                showNotification(`Failed to upload ${file.name}: ${result.error}`, 'error');
+                if (result.error && result.error.includes('Maximum files limit')) {
+                    showNotification('Upload limit reached. See your files below.', 'info');
+                    break; // Stop uploading remaining files
+                } else {
+                    showNotification(`Failed to upload ${file.name}: ${result.error}`, 'error');
+                }
             }
         } catch (error) {
             showNotification(`Network error uploading ${file.name}`, 'error');
