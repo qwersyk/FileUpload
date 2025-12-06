@@ -17,7 +17,7 @@ ENV FLASK_APP=app.py
 ENV PYTHONUNBUFFERED=1
 
 # Expose port
-EXPOSE 5000
+EXPOSE 3000
 
 # Run the application
 CMD ["python", "app.py"]
