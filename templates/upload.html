@@ -166,9 +166,10 @@
                         <small>Downloads</small>
                     </div>
                 </div>
-                
-                <!-- Uploaded Files List -->
-                {% if session.uploads %}
+            {% endif %}
+            
+            <!-- Uploaded Files List -->
+            {% if session.uploads %}
             <div class="uploaded-files">
                 <h3><i class="fas fa-list"></i> Uploaded Content ({{ session.uploads|length }})</h3>
                     <div class="uploads-list">
@@ -194,17 +195,17 @@
                             </div>
                         </div>
                         {% endfor %}
-                    </div>
                 </div>
-                {% endif %}
             </div>
-        {% endif %}
+            {% endif %}
+        </div>
     </div>
 </div>
 
 <script>
 const sessionCode = "{{ session.short_code }}";
 const hasPin = {{ 'true' if session.pin_code else 'false' }};
+const isValid = {{ 'true' if valid else 'false' }};
 let currentPin = '';
 </script>
 {% endblock %}
