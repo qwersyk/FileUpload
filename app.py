@@ -118,17 +118,29 @@ def index():
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if current_user.is_authenticated:
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return jsonify({'success': True, 'redirect': url_for('admin_dashboard')})
         return redirect(url_for('admin_dashboard'))
     
     if request.method == 'POST':
-        username = request.form.get('username')
-        password = request.form.get('password')
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            data = request.get_json()
+            username = data.get('username')
+            password = data.get('password')
+        else:
+            username = request.form.get('username')
+            password = request.form.get('password')
+        
         user = User.query.filter_by(username=username).first()
         
         if user and check_password_hash(user.password_hash, password):
             login_user(user)
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return jsonify({'success': True, 'redirect': url_for('admin_dashboard')})
             return redirect(url_for('admin_dashboard'))
         else:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return jsonify({'success': False, 'error': 'Invalid credentials'}), 401
             flash('Invalid credentials', 'error')
     
     return render_template('login.html')
@@ -138,12 +150,37 @@ def login():
 @login_required
 def logout():
     logout_user()
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return jsonify({'success': True, 'redirect': url_for('index')})
     return redirect(url_for('index'))
 
 
 @app.route('/admin')
 @login_required
 def admin_dashboard():
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        sessions = UploadSession.query.filter_by(user_id=current_user.id).order_by(UploadSession.created_at.desc()).all()
+        sessions_data = []
+        for s in sessions:
+            sessions_data.append({
+                'id': s.id,
+                'short_code': s.short_code,
+                'custom_name': s.custom_name,
+                'created_at': s.created_at.isoformat(),
+                'expires_at': s.expires_at.isoformat() if s.expires_at else None,
+                'is_active': s.is_active,
+                'has_pin': bool(s.pin_code),
+                'admin_only': s.admin_only,
+                'files_count': len(s.uploads),
+                'max_files': s.max_files,
+                'download_count': s.download_count,
+                'max_downloads': s.max_downloads,
+                'current_size': s.current_size,
+                'max_size_mb': s.max_size_mb,
+                'allowed_file_types': s.allowed_file_types
+            })
+        return jsonify({'success': True, 'sessions': sessions_data})
+    
     sessions = UploadSession.query.filter_by(user_id=current_user.id).order_by(UploadSession.created_at.desc()).all()
     return render_template('admin.html', sessions=sessions)
 
@@ -299,6 +336,41 @@ def admin_files():
         sessions_data[session_id]['files'].append(upload)
         sessions_data[session_id]['total_size'] += upload.file_size
     
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        # Convert to JSON-friendly format
+        json_sessions_data = {}
+        for session_id, data in sessions_data.items():
+            session = data['session']
+            files_data = []
+            for upload in data['files']:
+                file_data = {
+                    'id': upload.id,
+                    'type': upload.upload_type,
+                    'filename': upload.original_filename if upload.upload_type == 'file' else None,
+                    'size': upload.file_size,
+                    'uploaded_at': upload.uploaded_at.isoformat(),
+                    'expires_at': upload.expires_at.isoformat() if upload.expires_at else None,
+                    'content': upload.content if upload.upload_type in ['url', 'text'] else None
+                }
+                files_data.append(file_data)
+            
+            json_sessions_data[str(session_id)] = {
+                'session': {
+                    'id': session.id,
+                    'short_code': session.short_code,
+                    'custom_name': session.custom_name
+                },
+                'files': files_data,
+                'total_size': data['total_size']
+            }
+        
+        return jsonify({
+            'success': True,
+            'sessions_data': json_sessions_data,
+            'total_size': total_size,
+            'total_files': total_files
+        })
+    
     return render_template('files.html', 
                          sessions_data=sessions_data,
                          total_size=total_size,
@@ -332,8 +404,43 @@ def upload_page(code):
     
     # Check admin_only access
     if session.admin_only and not current_user.is_authenticated:
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return jsonify({'success': False, 'error': 'Admin access required', 'redirect': url_for('login', next=request.url)}), 403
         flash('Admin access required. Please login.', 'error')
         return redirect(url_for('login', next=request.url))
+    
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        uploads_data = []
+        for upload in session.uploads:
+            upload_data = {
+                'id': upload.id,
+                'type': upload.upload_type,
+                'uploaded_at': upload.uploaded_at.isoformat(),
+                'expires_at': upload.expires_at.isoformat() if upload.expires_at else None
+            }
+            
+            if upload.upload_type == 'file':
+                upload_data['filename'] = upload.original_filename
+                upload_data['size'] = upload.file_size
+            elif upload.upload_type in ['url', 'text']:
+                upload_data['content'] = upload.content
+            
+            uploads_data.append(upload_data)
+        
+        return jsonify({
+            'success': True,
+            'session': {
+                'code': session.short_code,
+                'name': session.custom_name,
+                'has_pin': bool(session.pin_code),
+                'allowed_file_types': session.allowed_file_types,
+                'max_files': session.max_files,
+                'max_size_mb': session.max_size_mb
+            },
+            'valid': valid,
+            'error': error,
+            'uploads': uploads_data
+        })
     
     return render_template('upload.html', session=session, valid=valid, error=error)
 

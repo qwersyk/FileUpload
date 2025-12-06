@@ -10,7 +10,7 @@
         </div>
         <h1>Admin Login</h1>
         
-        <form method="POST" action="{{ url_for('login') }}">
+        <form method="POST" action="{{ url_for('login') }}" id="loginForm" onsubmit="handleLoginSubmit(event)">
             <div class="form-group">
                 <label for="username">
                     <i class="fas fa-user"></i> Username
