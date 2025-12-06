@@ -19,5 +19,5 @@ ENV PYTHONUNBUFFERED=1
 # Expose port
 EXPOSE 3000
 
-# Run the application
-CMD ["python", "app.py"]
+# Run the application with Gunicorn
+CMD ["gunicorn", "--bind", "0.0.0.0:3000", "--workers", "4", "--timeout", "120", "--access-logfile", "-", "--error-logfile", "-", "app:app"]
