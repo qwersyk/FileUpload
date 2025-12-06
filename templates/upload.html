@@ -18,88 +18,16 @@
                 <span class="code-badge">{{ session.short_code }}</span>
             </h1>
             {% if not valid %}
-                <div class="alert alert-info limit-reached-alert">
-                    <i class="fas fa-check-circle"></i>
-                    <strong>{{ error }}</strong>
+                <div class="alert alert-error">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    {{ error }}
                 </div>
             {% endif %}
         </div>
         
-        {% if not valid and session.uploads %}
-            <!-- Show uploaded files when limit reached -->
-            <div class="limit-reached-section">
-                <div class="limit-reached-message">
-                    <div class="limit-icon">
-                        <i class="fas fa-box-open"></i>
-                    </div>
-                    <h2>Ваши файлы готовы!</h2>
-                    <p>Лимит загрузки достигнут, но вы можете скачать уже загруженные файлы</p>
-                </div>
-                
-                <div class="uploaded-files-download">
-                    <h3><i class="fas fa-download"></i> Доступные файлы ({{ session.uploads|length }})</h3>
-                    <div class="download-list">
-                        {% for upload in session.uploads %}
-                        <div class="download-item">
-                            <div class="download-item-info">
-                                {% if upload.upload_type == 'file' %}
-                                    <div class="download-icon file-icon">
-                                        <i class="fas fa-file-alt"></i>
-                                    </div>
-                                    <div class="download-details">
-                                        <span class="download-name" title="{{ upload.original_filename }}">{{ upload.original_filename }}</span>
-                                        <span class="download-meta">
-                                            <span class="file-size">{{ "%.2f"|format(upload.file_size / 1024) }} KB</span>
-                                            <span class="separator">•</span>
-                                            <span class="upload-date">{{ upload.uploaded_at.strftime('%d.%m.%Y %H:%M') }}</span>
-                                        </span>
-                                    </div>
-                                {% elif upload.upload_type == 'url' %}
-                                    <div class="download-icon url-icon">
-                                        <i class="fas fa-link"></i>
-                                    </div>
-                                    <div class="download-details">
-                                        <span class="download-name">URL ссылка</span>
-                                        <span class="download-meta">{{ upload.content[:60] }}{% if upload.content|length > 60 %}...{% endif %}</span>
-                                    </div>
-                                {% elif upload.upload_type == 'text' %}
-                                    <div class="download-icon text-icon">
-                                        <i class="fas fa-align-left"></i>
-                                    </div>
-                                    <div class="download-details">
-                                        <span class="download-name">Текстовый фрагмент</span>
-                                        <span class="download-meta">{{ upload.content[:60] }}{% if upload.content|length > 60 %}...{% endif %}</span>
-                                    </div>
-                                {% endif %}
-                            </div>
-                            <a href="{{ url_for('download_file', code=session.short_code, upload_id=upload.id) }}" class="btn btn-primary download-btn">
-                                <i class="fas fa-download"></i> Скачать
-                            </a>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-                
-                <!-- Session Stats -->
-                <div class="session-stats">
-                    <div class="stat">
-                        <i class="fas fa-file"></i>
-                        <span>{{ session.uploads|length }}{% if session.max_files %}/{{ session.max_files }}{% endif %}</span>
-                        <small>Файлов</small>
-                    </div>
-                    <div class="stat">
-                        <i class="fas fa-database"></i>
-                        <span>{{ "%.1f"|format(session.current_size / 1024 / 1024) }}{% if session.max_size_mb %}/{{ session.max_size_mb }}{% endif %}</span>
-                        <small>МБ использовано</small>
-                    </div>
-                    <div class="stat">
-                        <i class="fas fa-download"></i>
-                        <span>{{ session.download_count }}{% if session.max_downloads %}/{{ session.max_downloads }}{% endif %}</span>
-                        <small>Скачиваний</small>
-                    </div>
-                </div>
-            </div>
-        {% elif valid %}
+        {% if valid %}
+            {% set files_limit_reached = session.max_files and session.uploads|length >= session.max_files %}
+            
             {% if session.pin_code %}
             <div class="pin-section" id="pinSection">
                 <div class="form-group">
@@ -115,6 +43,15 @@
             {% endif %}
             
             <div id="uploadSection" {% if session.pin_code %}style="display:none"{% endif %}>
+                {% if files_limit_reached %}
+                <div class="alert alert-warning">
+                    <i class="fas fa-exclamation-circle"></i>
+                    <div>
+                        <strong>Upload limit reached</strong>
+                        <p>All {{ session.max_files }} file slots are full. Download existing files below.</p>
+                    </div>
+                </div>
+                {% endif %}
                 {% if session.allowed_file_types and session.allowed_file_types != 'any' %}
                 <div class="alert alert-info">
                     <i class="fas fa-info-circle"></i>
@@ -126,6 +63,7 @@
                 </div>
                 {% endif %}
                 
+                {% if not files_limit_reached %}
                 <div class="upload-tabs">
                     <button class="tab-btn active" onclick="switchTab('file', event)">
                         <i class="fas fa-file"></i> File
@@ -140,6 +78,10 @@
                 
                 <!-- File Upload Tab -->
                 <div id="fileTab" class="tab-content active">
+                {% else %}
+                <!-- Hide upload forms when limit reached -->
+                <div style="display: none;">
+                {% endif %}
                     <form id="fileUploadForm" enctype="multipart/form-data">
                         <input type="hidden" name="type" value="file">
                         <input type="hidden" name="pin" id="filePinInput">
@@ -220,6 +162,7 @@
                             <i class="fas fa-save"></i> Save Text
                         </button>
                     </form>
+                </div>
                 </div>
                 
                 <!-- Session Stats -->
