@@ -2,6 +2,21 @@
 
 let selectedFiles = [];
 
+// Hide upload forms if limit reached
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof isValid !== 'undefined' && !isValid) {
+        const uploadTabs = document.querySelector('.upload-tabs');
+        const fileTab = document.getElementById('fileTab');
+        const urlTab = document.getElementById('urlTab');
+        const textTab = document.getElementById('textTab');
+        
+        if (uploadTabs) uploadTabs.style.display = 'none';
+        if (fileTab) fileTab.style.display = 'none';
+        if (urlTab) urlTab.style.display = 'none';
+        if (textTab) textTab.style.display = 'none';
+    }
+});
+
 // PIN Verification
 function verifyPIN() {
     const pin = document.getElementById('pinInput').value;

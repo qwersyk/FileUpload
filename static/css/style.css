@@ -1073,6 +1073,12 @@ h4 { font-size: 1.125rem; font-weight: 600; line-height: 1.4; }
     border: 1px solid var(--border);
 }
 
+.alert-warning {
+    background: var(--surface-hover);
+    color: var(--text);
+    border: 1px solid var(--border-dark);
+}
+
 .badge {
     display: inline-flex;
     align-items: center;
