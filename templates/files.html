@@ -68,33 +68,56 @@
                     {% for file in data.files %}
                     <div class="file-card">
                         <div class="file-icon">
-                            {% set ext = file.original_filename.split('.')[-1].lower() if '.' in file.original_filename else '' %}
-                            {% if ext in ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'] %}
-                                <i class="fas fa-image"></i>
-                            {% elif ext in ['mp4', 'avi', 'mov', 'mkv'] %}
-                                <i class="fas fa-video"></i>
-                            {% elif ext in ['mp3', 'wav', 'ogg'] %}
-                                <i class="fas fa-music"></i>
-                            {% elif ext in ['pdf'] %}
-                                <i class="fas fa-file-pdf"></i>
-                            {% elif ext in ['doc', 'docx'] %}
-                                <i class="fas fa-file-word"></i>
-                            {% elif ext in ['zip', 'rar', '7z', 'tar', 'gz'] %}
-                                <i class="fas fa-file-archive"></i>
+                            {% if file.upload_type == 'url' %}
+                                <i class="fas fa-link"></i>
+                            {% elif file.upload_type == 'text' %}
+                                <i class="fas fa-align-left"></i>
                             {% else %}
-                                <i class="fas fa-file"></i>
+                                {% set ext = file.original_filename.split('.')[-1].lower() if file.original_filename and '.' in file.original_filename else '' %}
+                                {% if ext in ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'] %}
+                                    <i class="fas fa-image"></i>
+                                {% elif ext in ['mp4', 'avi', 'mov', 'mkv'] %}
+                                    <i class="fas fa-video"></i>
+                                {% elif ext in ['mp3', 'wav', 'ogg'] %}
+                                    <i class="fas fa-music"></i>
+                                {% elif ext in ['pdf'] %}
+                                    <i class="fas fa-file-pdf"></i>
+                                {% elif ext in ['doc', 'docx'] %}
+                                    <i class="fas fa-file-word"></i>
+                                {% elif ext in ['zip', 'rar', '7z', 'tar', 'gz'] %}
+                                    <i class="fas fa-file-archive"></i>
+                                {% else %}
+                                    <i class="fas fa-file"></i>
+                                {% endif %}
                             {% endif %}
                         </div>
                         <div class="file-info">
-                            <div class="file-name" title="{{ file.original_filename }}">
-                                {{ file.original_filename[:30] }}{% if file.original_filename|length > 30 %}...{% endif %}
+                            <div class="file-name" title="{% if file.upload_type == 'url' %}{{ file.content }}{% elif file.upload_type == 'text' %}Text snippet{% else %}{{ file.original_filename }}{% endif %}">
+                                {% if file.upload_type == 'url' %}
+                                    {{ file.content[:30] }}{% if file.content|length > 30 %}...{% endif %}
+                                {% elif file.upload_type == 'text' %}
+                                    Text snippet
+                                {% else %}
+                                    {{ file.original_filename[:30] }}{% if file.original_filename|length > 30 %}...{% endif %}
+                                {% endif %}
                             </div>
                             <div class="file-meta">
-                                <span class="file-size">{{ "%.2f"|format(file.file_size / 1024) }} KB</span>
+                                {% if file.upload_type == 'file' %}
+                                    <span class="file-size">{{ "%.2f"|format(file.file_size / 1024) }} KB</span>
+                                {% endif %}
                                 <span class="file-date">{{ file.uploaded_at.strftime('%Y-%m-%d') }}</span>
                             </div>
                         </div>
                         <div class="file-actions">
+                            {% if file.upload_type == 'url' %}
+                                <a href="{{ file.content }}" target="_blank" class="btn-icon btn-icon-sm" title="Open Link">
+                                    <i class="fas fa-external-link-alt"></i>
+                                </a>
+                            {% elif file.upload_type == 'text' %}
+                                <a href="{{ url_for('view_text', code=data.session.short_code, upload_id=file.id) }}" target="_blank" class="btn-icon btn-icon-sm" title="View Text">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                            {% endif %}
                             <button class="btn-icon btn-icon-sm" onclick="copyURL('{{ url_for('download_file', code=data.session.short_code, upload_id=file.id, _external=True) }}')" title="Copy Link">
                                 <i class="fas fa-link"></i>
                             </button>

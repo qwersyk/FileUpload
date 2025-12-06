@@ -279,8 +279,7 @@ def toggle_session(session_id):
 def admin_files():
     """View all uploaded files across all sessions"""
     all_uploads = Upload.query.join(UploadSession).filter(
-        UploadSession.user_id == current_user.id,
-        Upload.upload_type == 'file'
+        UploadSession.user_id == current_user.id
     ).order_by(Upload.uploaded_at.desc()).all()
     
     # Get directory stats
@@ -490,10 +489,43 @@ def download_file(code, upload_id):
         return send_file(filepath, as_attachment=True, download_name=upload.original_filename)
     
     elif upload.upload_type == 'url':
-        return redirect(upload.content)
+        # For download, create a simple HTML file with redirect
+        html_content = f'<html><head><meta http-equiv="refresh" content="0;url={upload.content}"></head><body>Redirecting to <a href="{upload.content}">{upload.content}</a></body></html>'
+        return html_content, 200, {'Content-Type': 'text/html; charset=utf-8', 'Content-Disposition': 'attachment; filename="link.html"'}
     
     elif upload.upload_type == 'text':
-        return upload.content, 200, {'Content-Type': 'text/plain; charset=utf-8'}
+        # For download, send as attachment
+        return upload.content, 200, {'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': 'attachment; filename="text.txt"'}
+
+
+@app.route('/<code>/view/<int:upload_id>')
+def view_text(code, upload_id):
+    session = UploadSession.query.filter_by(short_code=code).first_or_404()
+    upload = Upload.query.get_or_404(upload_id)
+    
+    if upload.session_id != session.id:
+        abort(404)
+    
+    # Check admin_only access
+    if session.admin_only and not current_user.is_authenticated:
+        flash('Admin access required. Please login.', 'error')
+        return redirect(url_for('login', next=request.url))
+    
+    # Check PIN in query params
+    if session.pin_code:
+        pin = request.args.get('pin')
+        if not pin or not check_pin(session, pin):
+            abort(403)
+    
+    # Check expiration
+    if upload.expires_at and datetime.utcnow() > upload.expires_at:
+        abort(410)  # Gone
+    
+    if upload.upload_type != 'text':
+        abort(400)
+    
+    # Return text content for viewing in browser
+    return upload.content, 200, {'Content-Type': 'text/plain; charset=utf-8'}
 
 
 @app.route('/<code>/qr')
