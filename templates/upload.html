@@ -40,15 +40,7 @@
         {% endif %}
         
         <div id="uploadSection" {% if session.pin_code %}style="display:none"{% endif %}>
-            {% if not valid %}
-            <div class="alert alert-warning" style="text-align: center; display: block;">
-                <div style="margin-bottom: 0.5rem;">
-                    <i class="fas fa-check-circle" style="font-size: 1.5rem;"></i>
-                </div>
-                <strong>Files uploaded successfully!</strong><br>
-                <small>Download your content below. Upload limit reached.</small>
-            </div>
-            {% else %}
+            {% if valid %}
                 {% if session.allowed_file_types and session.allowed_file_types != 'any' %}
                 <div class="alert alert-info">
                     <i class="fas fa-info-circle"></i>
@@ -174,10 +166,9 @@
                         <small>Downloads</small>
                     </div>
                 </div>
-            {% endif %}
-            
-            <!-- Uploaded Files List -->
-            {% if session.uploads %}
+                
+                <!-- Uploaded Files List -->
+                {% if session.uploads %}
             <div class="uploaded-files">
                 <h3><i class="fas fa-list"></i> Uploaded Content ({{ session.uploads|length }})</h3>
                     <div class="uploads-list">
@@ -203,17 +194,17 @@
                             </div>
                         </div>
                         {% endfor %}
+                    </div>
                 </div>
+                {% endif %}
             </div>
-            {% endif %}
-        </div>
+        {% endif %}
     </div>
 </div>
 
 <script>
 const sessionCode = "{{ session.short_code }}";
 const hasPin = {{ 'true' if session.pin_code else 'false' }};
-const isValid = {{ 'true' if valid else 'false' }};
 let currentPin = '';
 </script>
 {% endblock %}
