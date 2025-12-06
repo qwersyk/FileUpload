@@ -1,0 +1,299 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Dashboard - FileUpload{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+    <header class="admin-header">
+        <div class="header-content">
+            <h1><i class="fas fa-tachometer-alt"></i> Dashboard</h1>
+            <div class="header-actions">
+                <a href="{{ url_for('admin_files') }}" class="btn btn-outline">
+                    <i class="fas fa-folder"></i> Files
+                </a>
+                <button class="btn btn-primary" onclick="showCreateModal()">
+                    <i class="fas fa-plus"></i> New Session
+                </button>
+                <a href="{{ url_for('logout') }}" class="btn btn-outline">
+                    <i class="fas fa-sign-out-alt"></i> Logout
+                </a>
+            </div>
+        </div>
+    </header>
+    
+    <div class="admin-content">
+        {% if sessions %}
+            <div class="sessions-grid">
+                {% for session in sessions %}
+                <div class="session-card" data-session-id="{{ session.id }}">
+                    <div class="session-header">
+                        <div class="session-info">
+                            <h3>
+                                {% if session.custom_name %}
+                                    {{ session.custom_name }}
+                                {% else %}
+                                    Session
+                                {% endif %}
+                                <span class="session-code">{{ session.short_code }}</span>
+                            </h3>
+                            <span class="session-status {{ 'active' if session.is_active else 'inactive' }}">
+                                {{ 'Active' if session.is_active else 'Inactive' }}
+                            </span>
+                        </div>
+                        <div class="session-actions">
+                            <button class="btn-icon btn-icon-sm" onclick="toggleSession({{ session.id }})" data-tooltip="Toggle">
+                                <i class="fas fa-power-off"></i>
+                            </button>
+                            <button class="btn-icon btn-icon-sm" onclick="showQR('{{ session.short_code }}')" data-tooltip="QR Code">
+                                <i class="fas fa-qrcode"></i>
+                            </button>
+                            <button class="btn-icon btn-icon-sm" onclick="copyURL('{{ url_for('upload_page', code=session.short_code, _external=True) }}')" data-tooltip="Copy URL">
+                                <i class="fas fa-copy"></i>
+                            </button>
+                            <button class="btn-icon btn-icon-sm btn-danger" onclick="deleteSession({{ session.id }})" data-tooltip="Delete">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="session-meta">
+                        <div class="meta-item">
+                            <i class="fas fa-calendar"></i>
+                            <span>{{ session.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
+                        </div>
+                        {% if session.expires_at %}
+                        <div class="meta-item">
+                            <i class="fas fa-clock"></i>
+                            <span>Expires {{ session.expires_at.strftime('%Y-%m-%d %H:%M') }}</span>
+                        </div>
+                        {% endif %}
+                        {% if session.pin_code %}
+                        <div class="meta-item">
+                            <i class="fas fa-key"></i>
+                            <span>PIN Protected</span>
+                        </div>
+                        {% endif %}
+                        {% if session.admin_only %}
+                        <div class="meta-item">
+                            <i class="fas fa-user-shield"></i>
+                            <span>Admin Only</span>
+                        </div>
+                        {% endif %}
+                    </div>
+                    
+                    <div class="session-stats">
+                        <div class="stat">
+                            <i class="fas fa-file"></i>
+                            <div class="stat-value">{{ session.uploads|length }}{% if session.max_files %}/{{ session.max_files }}{% endif %}</div>
+                            <div class="stat-label">Files</div>
+                        </div>
+                        <div class="stat">
+                            <i class="fas fa-database"></i>
+                            <div class="stat-value">{{ "%.1f"|format(session.current_size / 1024 / 1024) }}{% if session.max_size_mb %}/{{ session.max_size_mb }}{% endif %}</div>
+                            <div class="stat-label">MB</div>
+                        </div>
+                        <div class="stat">
+                            <i class="fas fa-download"></i>
+                            <div class="stat-value">{{ session.download_count }}{% if session.max_downloads %}/{{ session.max_downloads }}{% endif %}</div>
+                            <div class="stat-label">Downloads</div>
+                        </div>
+                    </div>
+                    
+                    {% if session.uploads %}
+                    <div class="session-uploads">
+                        <h4><i class="fas fa-list"></i> Uploads ({{ session.uploads|length }})</h4>
+                        <div class="uploads-list">
+                            {% for upload in session.uploads %}
+                            <div class="upload-item">
+                                <div class="upload-info">
+                                    {% if upload.upload_type == 'file' %}
+                                        <i class="fas fa-file-alt"></i>
+                                        <span class="upload-name" title="{{ upload.original_filename }}">{{ upload.original_filename }}</span>
+                                        <span class="upload-size">{{ "%.2f"|format(upload.file_size / 1024) }} KB</span>
+                                    {% elif upload.upload_type == 'url' %}
+                                        <i class="fas fa-link"></i>
+                                        <span class="upload-name" title="{{ upload.content }}">{{ upload.content[:40] }}...</span>
+                                    {% elif upload.upload_type == 'text' %}
+                                        <i class="fas fa-align-left"></i>
+                                        <span class="upload-name">Text snippet</span>
+                                    {% endif %}
+                                </div>
+                                <div class="upload-actions">
+                                    <button class="btn-icon btn-icon-sm" onclick="copyURL('{{ url_for('download_file', code=session.short_code, upload_id=upload.id, _external=True) }}')" data-tooltip="Copy">
+                                        <i class="fas fa-copy"></i>
+                                    </button>
+                                    <a href="{{ url_for('download_file', code=session.short_code, upload_id=upload.id) }}" class="btn-icon btn-icon-sm" data-tooltip="Download">
+                                        <i class="fas fa-download"></i>
+                                    </a>
+                                    <button class="btn-icon btn-icon-sm btn-danger" onclick="deleteUpload({{ upload.id }})" data-tooltip="Delete">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+                    
+                    <div class="session-footer">
+                        <a href="{{ url_for('upload_page', code=session.short_code) }}" class="session-link" target="_blank">
+                            <i class="fas fa-external-link-alt"></i> Open Upload Page
+                        </a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <i class="fas fa-inbox"></i>
+                <h2>No Sessions Yet</h2>
+                <p>Create your first upload session to get started</p>
+                <button class="btn btn-primary" onclick="showCreateModal()">
+                    <i class="fas fa-plus"></i> Create Session
+                </button>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Create Session Modal -->
+<div id="createModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2><i class="fas fa-plus-circle"></i> Create New Session</h2>
+            <button class="close-modal" onclick="hideCreateModal()">&times;</button>
+        </div>
+        <form id="createSessionForm">
+            <div class="form-section">
+                <div class="form-section-title">
+                    <i class="fas fa-info-circle"></i> Basic Information
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="custom_name">
+                            <i class="fas fa-tag"></i> Session Name
+                        </label>
+                        <input type="text" id="custom_name" name="custom_name" placeholder="e.g. Project Files">
+                        <span class="input-hint">Optional - A friendly name for this session</span>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="custom_code">
+                            <i class="fas fa-code"></i> Custom Code
+                        </label>
+                        <input type="text" id="custom_code" name="custom_code" placeholder="e.g. proj2024" maxlength="10">
+                        <span class="input-hint">Optional - Leave empty for random code</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="form-section">
+                <div class="form-section-title">
+                    <i class="fas fa-sliders-h"></i> Limits & Restrictions
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="allowed_file_types">
+                            <i class="fas fa-filter"></i> Allowed File Types
+                        </label>
+                        <select id="allowed_file_types" name="allowed_file_types">
+                            <option value="any">Any File Type</option>
+                            <option value="image">Images Only</option>
+                            <option value="video">Videos Only</option>
+                            <option value="audio">Audio Only</option>
+                            <option value="document">Documents Only</option>
+                            <option value="archive">Archives Only</option>
+                            <option value="image,video">Images & Videos</option>
+                            <option value="image,video,audio">Media Files</option>
+                            <option value="document,archive">Documents & Archives</option>
+                        </select>
+                        <span class="input-hint">Restrict what file types can be uploaded</span>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="expires_hours">
+                            <i class="fas fa-clock"></i> Expires In (hours)
+                        </label>
+                        <input type="number" id="expires_hours" name="expires_hours" min="1" placeholder="Never">
+                        <span class="input-hint">Session will auto-delete after this time</span>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="max_files">
+                            <i class="fas fa-file"></i> Max Files
+                        </label>
+                        <input type="number" id="max_files" name="max_files" min="1" placeholder="Unlimited">
+                        <span class="input-hint">Maximum number of files allowed</span>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="max_size_mb">
+                            <i class="fas fa-database"></i> Max Size (MB)
+                        </label>
+                        <input type="number" id="max_size_mb" name="max_size_mb" min="1" placeholder="Unlimited">
+                        <span class="input-hint">Total size limit in megabytes</span>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="max_downloads">
+                            <i class="fas fa-download"></i> Max Downloads
+                        </label>
+                        <input type="number" id="max_downloads" name="max_downloads" min="1" placeholder="Unlimited">
+                        <span class="input-hint">Session closes after this many downloads</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="form-section">
+                <div class="form-section-title">
+                    <i class="fas fa-shield-alt"></i> Security Settings
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="pin_code">
+                            <i class="fas fa-key"></i> PIN Code
+                        </label>
+                        <input type="text" id="pin_code" name="pin_code" placeholder="Optional PIN">
+                        <span class="input-hint">Users must enter PIN to upload/download</span>
+                    </div>
+                </div>
+                
+                <div class="checkbox-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="admin_only" name="admin_only">
+                        <span><i class="fas fa-user-shield"></i> Admin Only Access - Only logged in admins can use this session</span>
+                    </label>
+                </div>
+            </div>
+            
+            <div class="modal-actions">
+                <button type="button" class="btn btn-outline" onclick="hideCreateModal()">
+                    <i class="fas fa-times"></i> Cancel
+                </button>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-check"></i> Create Session
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- QR Modal -->
+<div id="qrModal" class="modal">
+    <div class="modal-content modal-small">
+        <div class="modal-header">
+            <h2><i class="fas fa-qrcode"></i> QR Code</h2>
+            <button class="close-modal" onclick="hideQRModal()">&times;</button>
+        </div>
+        <div class="qr-container">
+            <img id="qrImage" src="" alt="QR Code">
+            <p id="qrURL"></p>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+{% endblock %}

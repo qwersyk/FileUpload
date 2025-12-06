@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+
+{% block title %}Upload - {{ session.short_code }}{% endblock %}
+
+{% block content %}
+<div class="upload-page">
+    <div class="upload-card">
+        <div class="upload-header">
+            <div class="logo">
+                <i class="fas fa-cloud-upload-alt"></i>
+            </div>
+            <h1>
+                {% if session.custom_name %}
+                    {{ session.custom_name }}
+                {% else %}
+                    Upload Session
+                {% endif %}
+                <span class="code-badge">{{ session.short_code }}</span>
+            </h1>
+            {% if not valid %}
+                <div class="alert alert-error">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    {{ error }}
+                </div>
+            {% endif %}
+        </div>
+        
+        {% if valid %}
+            {% if session.pin_code %}
+            <div class="pin-section" id="pinSection">
+                <div class="form-group">
+                    <label for="pinInput">
+                        <i class="fas fa-key"></i> Enter PIN Code
+                    </label>
+                    <input type="text" id="pinInput" placeholder="Enter PIN to continue" required autofocus>
+                </div>
+                <button class="btn btn-primary btn-block" onclick="verifyPIN()">
+                    <i class="fas fa-unlock"></i> Verify PIN
+                </button>
+            </div>
+            {% endif %}
+            
+            <div id="uploadSection" {% if session.pin_code %}style="display:none"{% endif %}>
+                {% if session.allowed_file_types and session.allowed_file_types != 'any' %}
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle"></i>
+                    <strong>Allowed file types:</strong>
+                    {% set types = session.allowed_file_types.split(',') %}
+                    {% for ftype in types %}
+                        <span class="badge">{{ ftype.strip().title() }}</span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                
+                <div class="upload-tabs">
+                    <button class="tab-btn active" onclick="switchTab('file', event)">
+                        <i class="fas fa-file"></i> File
+                    </button>
+                    <button class="tab-btn" onclick="switchTab('url', event)">
+                        <i class="fas fa-link"></i> URL
+                    </button>
+                    <button class="tab-btn" onclick="switchTab('text', event)">
+                        <i class="fas fa-align-left"></i> Text
+                    </button>
+                </div>
+                
+                <!-- File Upload Tab -->
+                <div id="fileTab" class="tab-content active">
+                    <form id="fileUploadForm" enctype="multipart/form-data">
+                        <input type="hidden" name="type" value="file">
+                        <input type="hidden" name="pin" id="filePinInput">
+                        
+                        <div class="file-drop-zone" id="dropZone">
+                            <i class="fas fa-cloud-upload-alt"></i>
+                            <p>Click to select files or drag & drop here</p>
+                            <input type="file" id="fileInput" name="file" multiple style="display:none">
+                        </div>
+                        
+                        <div id="fileList" class="file-list"></div>
+                        
+                        <div class="form-group">
+                            <label for="fileExpires">
+                                <i class="fas fa-clock"></i> Auto-delete After (hours)
+                            </label>
+                            <input type="number" id="fileExpires" name="expires_hours" min="1" placeholder="Never expires">
+                            <span class="input-hint">Files will be automatically deleted after this time</span>
+                        </div>
+                        
+                        <button type="submit" class="btn btn-primary btn-block" id="uploadBtn" disabled>
+                            <i class="fas fa-upload"></i> Upload Files
+                        </button>
+                    </form>
+                </div>
+                
+                <!-- URL Tab -->
+                <div id="urlTab" class="tab-content">
+                    <form id="urlUploadForm">
+                        <input type="hidden" name="type" value="url">
+                        <input type="hidden" name="pin" id="urlPinInput">
+                        
+                        <div class="form-group">
+                            <label for="urlInput">
+                                <i class="fas fa-link"></i> URL Address
+                            </label>
+                            <input type="url" id="urlInput" name="url" placeholder="https://example.com" required>
+                            <span class="input-hint">The URL will be saved and accessible to download</span>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="urlExpires">
+                                <i class="fas fa-clock"></i> Auto-delete After (hours)
+                            </label>
+                            <input type="number" id="urlExpires" name="expires_hours" min="1" placeholder="Never expires">
+                            <span class="input-hint">URL will be automatically deleted after this time</span>
+                        </div>
+                        
+                        <button type="submit" class="btn btn-primary btn-block">
+                            <i class="fas fa-save"></i> Save URL
+                        </button>
+                    </form>
+                </div>
+                
+                <!-- Text Tab -->
+                <div id="textTab" class="tab-content">
+                    <form id="textUploadForm">
+                        <input type="hidden" name="type" value="text">
+                        <input type="hidden" name="pin" id="textPinInput">
+                        
+                        <div class="form-group">
+                            <label for="textInput">
+                                <i class="fas fa-align-left"></i> Text Content
+                            </label>
+                            <textarea id="textInput" name="text" rows="8" placeholder="Paste your text here..." required></textarea>
+                            <span class="input-hint">Save text snippets, notes, or any text content</span>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="textExpires">
+                                <i class="fas fa-clock"></i> Auto-delete After (hours)
+                            </label>
+                            <input type="number" id="textExpires" name="expires_hours" min="1" placeholder="Never expires">
+                            <span class="input-hint">Text will be automatically deleted after this time</span>
+                        </div>
+                        
+                        <button type="submit" class="btn btn-primary btn-block">
+                            <i class="fas fa-save"></i> Save Text
+                        </button>
+                    </form>
+                </div>
+                
+                <!-- Session Stats -->
+                <div class="session-stats">
+                    <div class="stat">
+                        <i class="fas fa-file"></i>
+                        <span id="fileCount">{{ session.uploads|length }}{% if session.max_files %}/{{ session.max_files }}{% endif %}</span>
+                        <small>Files</small>
+                    </div>
+                    <div class="stat">
+                        <i class="fas fa-database"></i>
+                        <span id="sizeCount">{{ "%.1f"|format(session.current_size / 1024 / 1024) }}{% if session.max_size_mb %}/{{ session.max_size_mb }}{% endif %}</span>
+                        <small>MB Used</small>
+                    </div>
+                    <div class="stat">
+                        <i class="fas fa-download"></i>
+                        <span id="downloadCount">{{ session.download_count }}{% if session.max_downloads %}/{{ session.max_downloads }}{% endif %}</span>
+                        <small>Downloads</small>
+                    </div>
+                </div>
+                
+                <!-- Uploaded Files List -->
+                {% if session.uploads %}
+                <div class="uploaded-files">
+                    <h3><i class="fas fa-list"></i> Uploaded Content ({{ session.uploads|length }})</h3>
+                    <div class="uploads-list">
+                        {% for upload in session.uploads %}
+                        <div class="upload-item">
+                            <div class="upload-info">
+                                {% if upload.upload_type == 'file' %}
+                                    <i class="fas fa-file-alt"></i>
+                                    <span class="upload-name" title="{{ upload.original_filename }}">{{ upload.original_filename }}</span>
+                                    <span class="upload-size">{{ "%.2f"|format(upload.file_size / 1024) }} KB</span>
+                                {% elif upload.upload_type == 'url' %}
+                                    <i class="fas fa-link"></i>
+                                    <span class="upload-name" title="{{ upload.content }}">{{ upload.content[:50] }}...</span>
+                                {% elif upload.upload_type == 'text' %}
+                                    <i class="fas fa-align-left"></i>
+                                    <span class="upload-name">Text snippet</span>
+                                {% endif %}
+                            </div>
+                            <div class="upload-actions">
+                                <a href="{{ url_for('download_file', code=session.short_code, upload_id=upload.id) }}" class="btn-icon btn-icon-sm" data-tooltip="Download">
+                                    <i class="fas fa-download"></i>
+                                </a>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+const sessionCode = "{{ session.short_code }}";
+const hasPin = {{ 'true' if session.pin_code else 'false' }};
+let currentPin = '';
+</script>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/upload.js') }}"></script>
+<script src="{{ url_for('static', filename='js/stats.js') }}"></script>
+{% endblock %}

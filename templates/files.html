@@ -1,0 +1,322 @@
+{% extends "base.html" %}
+
+{% block title %}Files Browser - FileUpload{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+    <header class="admin-header">
+        <div class="header-content">
+            <h1><i class="fas fa-folder-open"></i> Files Browser</h1>
+            <div class="header-actions">
+                <a href="{{ url_for('admin_dashboard') }}" class="btn btn-outline">
+                    <i class="fas fa-arrow-left"></i> Dashboard
+                </a>
+                <a href="{{ url_for('logout') }}" class="btn btn-outline">
+                    <i class="fas fa-sign-out-alt"></i> Logout
+                </a>
+            </div>
+        </div>
+    </header>
+    
+    <div class="admin-content">
+        <div class="files-stats">
+            <div class="stat-box">
+                <i class="fas fa-file"></i>
+                <div class="stat-info">
+                    <span class="stat-value">{{ total_files }}</span>
+                    <span class="stat-label">Files</span>
+                </div>
+            </div>
+            <div class="stat-box">
+                <i class="fas fa-database"></i>
+                <div class="stat-info">
+                    <span class="stat-value">{{ "%.1f"|format(total_size / 1024 / 1024) }} MB</span>
+                    <span class="stat-label">Size</span>
+                </div>
+            </div>
+            <div class="stat-box">
+                <i class="fas fa-layer-group"></i>
+                <div class="stat-info">
+                    <span class="stat-value">{{ sessions_data|length }}</span>
+                    <span class="stat-label">Sessions</span>
+                </div>
+            </div>
+        </div>
+        
+        {% if sessions_data %}
+            {% for session_id, data in sessions_data.items() %}
+            <div class="files-session">
+                <div class="files-session-header">
+                    <h3>
+                        {% if data.session.custom_name %}
+                            {{ data.session.custom_name }}
+                        {% else %}
+                            Session
+                        {% endif %}
+                        <span class="session-code">{{ data.session.short_code }}</span>
+                    </h3>
+                    <div class="files-session-stats">
+                        <span><i class="fas fa-file"></i> {{ data.files|length }} files</span>
+                        <span><i class="fas fa-database"></i> {{ "%.2f"|format(data.total_size / 1024 / 1024) }} MB</span>
+                        <a href="{{ url_for('upload_page', code=data.session.short_code) }}" target="_blank" class="btn-icon">
+                            <i class="fas fa-external-link-alt"></i>
+                        </a>
+                    </div>
+                </div>
+                
+                <div class="files-grid">
+                    {% for file in data.files %}
+                    <div class="file-card">
+                        <div class="file-icon">
+                            {% set ext = file.original_filename.split('.')[-1].lower() if '.' in file.original_filename else '' %}
+                            {% if ext in ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'] %}
+                                <i class="fas fa-image"></i>
+                            {% elif ext in ['mp4', 'avi', 'mov', 'mkv'] %}
+                                <i class="fas fa-video"></i>
+                            {% elif ext in ['mp3', 'wav', 'ogg'] %}
+                                <i class="fas fa-music"></i>
+                            {% elif ext in ['pdf'] %}
+                                <i class="fas fa-file-pdf"></i>
+                            {% elif ext in ['doc', 'docx'] %}
+                                <i class="fas fa-file-word"></i>
+                            {% elif ext in ['zip', 'rar', '7z', 'tar', 'gz'] %}
+                                <i class="fas fa-file-archive"></i>
+                            {% else %}
+                                <i class="fas fa-file"></i>
+                            {% endif %}
+                        </div>
+                        <div class="file-info">
+                            <div class="file-name" title="{{ file.original_filename }}">
+                                {{ file.original_filename[:30] }}{% if file.original_filename|length > 30 %}...{% endif %}
+                            </div>
+                            <div class="file-meta">
+                                <span class="file-size">{{ "%.2f"|format(file.file_size / 1024) }} KB</span>
+                                <span class="file-date">{{ file.uploaded_at.strftime('%Y-%m-%d') }}</span>
+                            </div>
+                        </div>
+                        <div class="file-actions">
+                            <button class="btn-icon btn-icon-sm" onclick="copyURL('{{ url_for('download_file', code=data.session.short_code, upload_id=file.id, _external=True) }}')" title="Copy Link">
+                                <i class="fas fa-link"></i>
+                            </button>
+                            <a href="{{ url_for('download_file', code=data.session.short_code, upload_id=file.id) }}" class="btn-icon btn-icon-sm" title="Download">
+                                <i class="fas fa-download"></i>
+                            </a>
+                            <button class="btn-icon btn-icon-sm btn-danger" onclick="deleteFile({{ file.id }})" title="Delete">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <i class="fas fa-folder-open"></i>
+                <h2>No Files Yet</h2>
+                <p>Upload some files to see them here</p>
+                <a href="{{ url_for('admin_dashboard') }}" class="btn btn-primary">
+                    <i class="fas fa-arrow-left"></i> Back to Dashboard
+                </a>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+.files-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+    margin-bottom: 2rem;
+}
+
+.stat-card {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+}
+
+.stat-card i {
+    font-size: 2rem;
+    color: var(--primary-color);
+}
+
+.stat-info {
+    display: flex;
+    flex-direction: column;
+}
+
+.stat-value {
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.stat-label {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+}
+
+.files-session {
+    margin-bottom: 2rem;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.files-session-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.875rem;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.files-session-header h3 {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--text-primary);
+}
+
+.files-session-stats {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+}
+
+.files-session-stats span {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.files-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 0.5rem;
+    padding: 0.5rem;
+}
+
+.file-card {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    transition: all 0.2s;
+}
+
+.file-card:hover {
+    background: var(--bg-secondary);
+    border-color: var(--primary-color);
+}
+
+.file-icon {
+    font-size: 1.75rem;
+    color: var(--primary-color);
+    flex-shrink: 0;
+}
+
+.file-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.file-name {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.file-meta {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.file-actions {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 4rem 2rem;
+}
+
+.empty-state i {
+    font-size: 4rem;
+    color: var(--text-secondary);
+    opacity: 0.5;
+    margin-bottom: 1rem;
+}
+
+.empty-state h2 {
+    color: var(--text-primary);
+    margin-bottom: 0.5rem;
+}
+
+.empty-state p {
+    color: var(--text-secondary);
+    margin-bottom: 1.5rem;
+}
+</style>
+
+<script>
+function copyURL(url) {
+    navigator.clipboard.writeText(url).then(() => {
+        showNotification('Link copied!', 'success');
+    });
+}
+
+function deleteFile(uploadId) {
+    if (!confirm('Delete this file?')) return;
+    
+    fetch(`/admin/upload/${uploadId}/delete`, {
+        method: 'POST'
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            showNotification('File deleted', 'success');
+            location.reload();
+        } else {
+            showNotification('Failed to delete file', 'error');
+        }
+    });
+}
+
+function showNotification(message, type) {
+    const notification = document.createElement('div');
+    notification.className = `notification ${type}`;
+    notification.textContent = message;
+    document.body.appendChild(notification);
+    
+    setTimeout(() => {
+        notification.classList.add('show');
+    }, 10);
+    
+    setTimeout(() => {
+        notification.classList.remove('show');
+        setTimeout(() => notification.remove(), 300);
+    }, 3000);
+}
+</script>
+{% endblock %}
