@@ -6,7 +6,7 @@ from functools import wraps
 from io import BytesIO
 import qrcode
 
-from flask import Flask, render_template, request, redirect, url_for, flash, send_file, abort, jsonify
+from flask import Flask, render_template, request, redirect, url_for, flash, send_file, abort, jsonify, session as flask_session
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -21,6 +21,7 @@ app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL', 'sqlite:///app
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['UPLOAD_FOLDER'] = 'uploads'
 app.config['MAX_CONTENT_LENGTH'] = 500 * 1024 * 1024  # 500MB max
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)  # Session expires in 30 days
 
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
@@ -105,6 +106,30 @@ def check_pin(session, pin):
     if not session.pin_code:
         return True
     return check_password_hash(session.pin_code, pin)
+
+
+def verify_session_pin(upload_session, provided_pin=None):
+    """Verify PIN for session with session storage"""
+    # If no PIN required, access granted
+    if not upload_session.pin_code:
+        return True
+    
+    # Check if PIN is stored in Flask session
+    session_key = f'pin_verified_{upload_session.short_code}'
+    stored_pin = flask_session.get(session_key)
+    
+    # If stored PIN exists and is valid, access granted
+    if stored_pin and check_password_hash(upload_session.pin_code, stored_pin):
+        return True
+    
+    # If provided PIN is given and valid, store it and grant access
+    if provided_pin and check_password_hash(upload_session.pin_code, provided_pin):
+        flask_session[session_key] = provided_pin
+        flask_session.permanent = True  # Make session persistent
+        return True
+    
+    # Access denied
+    return False
 
 
 # Routes
@@ -335,7 +360,23 @@ def upload_page(code):
         flash('Admin access required. Please login.', 'error')
         return redirect(url_for('login', next=request.url))
     
-    return render_template('upload.html', session=session, valid=valid, error=error)
+    # Check if PIN is already verified in session
+    pin_verified = verify_session_pin(session)
+    
+    return render_template('upload.html', session=session, valid=valid, error=error, pin_verified=pin_verified)
+
+
+@app.route('/<code>/verify-pin', methods=['POST'])
+def verify_pin_route(code):
+    session = UploadSession.query.filter_by(short_code=code).first_or_404()
+    
+    data = request.get_json()
+    pin = data.get('pin')
+    
+    if verify_session_pin(session, pin):
+        return jsonify({'success': True, 'message': 'PIN verified'})
+    else:
+        return jsonify({'success': False, 'error': 'Invalid PIN'}), 403
 
 
 @app.route('/<code>/upload', methods=['POST'])
@@ -346,9 +387,9 @@ def upload_file(code):
     if session.admin_only and not current_user.is_authenticated:
         return jsonify({'success': False, 'error': 'Admin access required', 'redirect': url_for('login')}), 403
     
-    # Check PIN
+    # Check PIN with session storage
     pin = request.form.get('pin')
-    if session.pin_code and not check_pin(session, pin):
+    if not verify_session_pin(session, pin):
         return jsonify({'success': False, 'error': 'Invalid PIN'}), 403
     
     valid, error = check_session_validity(session)
@@ -464,10 +505,10 @@ def download_file(code, upload_id):
         flash('Admin access required. Please login.', 'error')
         return redirect(url_for('login', next=request.url))
     
-    # Check PIN in query params for direct download links
+    # Check PIN with session storage
     if session.pin_code:
         pin = request.args.get('pin')
-        if not pin or not check_pin(session, pin):
+        if not verify_session_pin(session, pin):
             abort(403)
     
     # Check expiration
@@ -511,10 +552,10 @@ def view_text(code, upload_id):
         flash('Admin access required. Please login.', 'error')
         return redirect(url_for('login', next=request.url))
     
-    # Check PIN in query params
+    # Check PIN with session storage
     if session.pin_code:
         pin = request.args.get('pin')
-        if not pin or not check_pin(session, pin):
+        if not verify_session_pin(session, pin):
             abort(403)
     
     # Check expiration
@@ -588,60 +629,6 @@ def session_info(code):
             'max_downloads': session.max_downloads
         },
         'uploads': uploads_data
-    })
-
-
-@app.route('/api/session/<code>/uploads')
-def get_uploads(code):
-    """API endpoint to get all uploads for a session"""
-    session = UploadSession.query.filter_by(short_code=code).first_or_404()
-    
-    # Check admin_only access
-    if session.admin_only and not current_user.is_authenticated:
-        return jsonify({'error': 'Admin access required'}), 403
-    
-    # Check PIN if required
-    if session.pin_code:
-        pin = request.args.get('pin')
-        if not pin or not check_pin(session, pin):
-            return jsonify({'error': 'Invalid PIN'}), 403
-    
-    valid, error = check_session_validity(session)
-    
-    uploads_data = []
-    for upload in session.uploads:
-        upload_data = {
-            'id': upload.id,
-            'type': upload.upload_type,
-            'uploaded_at': upload.uploaded_at.isoformat(),
-            'expires_at': upload.expires_at.isoformat() if upload.expires_at else None
-        }
-        
-        if upload.upload_type == 'file':
-            upload_data['filename'] = upload.original_filename
-            upload_data['size'] = upload.file_size
-            upload_data['download_url'] = url_for('download_file', code=code, upload_id=upload.id, _external=True)
-        elif upload.upload_type == 'url':
-            upload_data['content'] = upload.content
-            upload_data['download_url'] = url_for('download_file', code=code, upload_id=upload.id, _external=True)
-        elif upload.upload_type == 'text':
-            upload_data['content'] = upload.content[:100] + '...' if len(upload.content) > 100 else upload.content
-            upload_data['view_url'] = url_for('view_text', code=code, upload_id=upload.id, _external=True)
-            upload_data['download_url'] = url_for('download_file', code=code, upload_id=upload.id, _external=True)
-        
-        uploads_data.append(upload_data)
-    
-    return jsonify({
-        'success': True,
-        'valid': valid,
-        'error': error,
-        'uploads': uploads_data,
-        'stats': {
-            'files_count': len(session.uploads),
-            'max_files': session.max_files,
-            'current_size_mb': round(session.current_size / 1024 / 1024, 2),
-            'max_size_mb': session.max_size_mb
-        }
     })
 
 

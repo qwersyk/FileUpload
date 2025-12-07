@@ -25,7 +25,7 @@
             {% endif %}
         </div>
         
-        {% if session.pin_code %}
+        {% if session.pin_code and not pin_verified %}
         <div class="pin-section" id="pinSection">
             <div class="form-group">
                 <label for="pinInput">
@@ -39,7 +39,7 @@
         </div>
         {% endif %}
         
-        <div id="uploadSection" {% if session.pin_code %}style="display:none"{% endif %}>
+        <div id="uploadSection" {% if session.pin_code and not pin_verified %}style="display:none"{% endif %}>
             {% if valid %}
                 {% if session.allowed_file_types and session.allowed_file_types != 'any' %}
                 <div class="alert alert-info">
@@ -215,7 +215,8 @@
 const sessionCode = "{{ session.short_code }}";
 const hasPin = {{ 'true' if session.pin_code else 'false' }};
 const isValid = {{ 'true' if valid else 'false' }};
-let currentPin = '';
+const pinVerified = {{ 'true' if pin_verified else 'false' }};
+let currentPin = pinVerified ? 'verified' : '';
 </script>
 {% endblock %}
 
