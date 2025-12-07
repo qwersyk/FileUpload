@@ -136,6 +136,7 @@ document.getElementById('fileUploadForm').addEventListener('submit', async (e) =
     uploadBtn.disabled = true;
     uploadBtn.innerHTML = '<span class="loading"></span> Uploading...';
     
+    let uploadedCount = 0;
     for (const file of selectedFiles) {
         const formData = new FormData();
         formData.append('file', file);
@@ -157,6 +158,7 @@ document.getElementById('fileUploadForm').addEventListener('submit', async (e) =
             
             if (result.success) {
                 showNotification(`${file.name} uploaded successfully`, 'success');
+                uploadedCount++;
             } else {
                 if (result.redirect) {
                     window.location.href = result.redirect;
@@ -173,8 +175,12 @@ document.getElementById('fileUploadForm').addEventListener('submit', async (e) =
     renderFileList();
     uploadBtn.innerHTML = '<i class="fas fa-upload"></i> Upload';
     uploadBtn.disabled = true;
+    document.getElementById('fileExpires').value = '';
     
-    setTimeout(() => location.reload(), 2000);
+    // Refresh uploaded files list
+    if (uploadedCount > 0) {
+        await loadUploadedFiles();
+    }
 });
 
 // URL Upload Form
@@ -199,7 +205,9 @@ document.getElementById('urlUploadForm').addEventListener('submit', async (e) =>
         if (result.success) {
             showNotification('URL saved successfully', 'success');
             e.target.reset();
-            setTimeout(() => location.reload(), 1000);
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fas fa-save"></i> Save URL';
+            await loadUploadedFiles();
         } else {
             if (result.redirect) {
                 window.location.href = result.redirect;
@@ -238,7 +246,9 @@ document.getElementById('textUploadForm').addEventListener('submit', async (e) =
         if (result.success) {
             showNotification('Text saved successfully', 'success');
             e.target.reset();
-            setTimeout(() => location.reload(), 1000);
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fas fa-save"></i> Save Text';
+            await loadUploadedFiles();
         } else {
             if (result.redirect) {
                 window.location.href = result.redirect;
@@ -254,3 +264,121 @@ document.getElementById('textUploadForm').addEventListener('submit', async (e) =
         submitBtn.innerHTML = '<i class="fas fa-save"></i> Save Text';
     }
 });
+
+// Load uploaded files from API
+async function loadUploadedFiles() {
+    try {
+        const url = new URL(`/api/session/${sessionCode}/uploads`, window.location.origin);
+        if (currentPin) {
+            url.searchParams.append('pin', currentPin);
+        }
+        
+        const response = await fetch(url);
+        const data = await response.json();
+        
+        if (!data.success) {
+            return;
+        }
+        
+        // Update or create uploaded files section
+        let uploadedSection = document.querySelector('.uploaded-files');
+        if (!uploadedSection) {
+            uploadedSection = document.createElement('div');
+            uploadedSection.className = 'uploaded-files';
+            document.querySelector('#uploadSection').appendChild(uploadedSection);
+        }
+        
+        if (data.uploads.length === 0) {
+            uploadedSection.innerHTML = '';
+            return;
+        }
+        
+        // Build the uploads list HTML
+        const uploadsHtml = data.uploads.map(upload => {
+            const uploadDate = new Date(upload.uploaded_at).toLocaleString();
+            let icon = 'fa-file-alt';
+            let name = '';
+            let size = '';
+            let actions = '';
+            
+            if (upload.type === 'file') {
+                icon = 'fa-file-alt';
+                name = upload.filename;
+                size = `<span class="upload-size">${formatFileSize(upload.size)}</span>`;
+                actions = `
+                    <a href="${upload.download_url}${currentPin ? '?pin=' + currentPin : ''}" class="btn-icon btn-icon-sm" data-tooltip="Download">
+                        <i class="fas fa-download"></i>
+                    </a>
+                `;
+            } else if (upload.type === 'url') {
+                icon = 'fa-link';
+                name = upload.content.length > 50 ? upload.content.substring(0, 50) + '...' : upload.content;
+                actions = `
+                    <a href="${upload.content}" target="_blank" class="btn-icon btn-icon-sm" data-tooltip="Open Link">
+                        <i class="fas fa-external-link-alt"></i>
+                    </a>
+                    <a href="${upload.download_url}${currentPin ? '?pin=' + currentPin : ''}" class="btn-icon btn-icon-sm" data-tooltip="Download">
+                        <i class="fas fa-download"></i>
+                    </a>
+                `;
+            } else if (upload.type === 'text') {
+                icon = 'fa-align-left';
+                name = 'Text snippet';
+                actions = `
+                    <a href="${upload.view_url}${currentPin ? '?pin=' + currentPin : ''}" target="_blank" class="btn-icon btn-icon-sm" data-tooltip="View Text">
+                        <i class="fas fa-eye"></i>
+                    </a>
+                    <a href="${upload.download_url}${currentPin ? '?pin=' + currentPin : ''}" class="btn-icon btn-icon-sm" data-tooltip="Download">
+                        <i class="fas fa-download"></i>
+                    </a>
+                `;
+            }
+            
+            return `
+                <div class="upload-item">
+                    <div class="upload-info">
+                        <i class="fas ${icon}"></i>
+                        <span class="upload-name" title="${upload.type === 'file' ? upload.filename : (upload.type === 'url' ? upload.content : 'Text snippet')}">${name}</span>
+                        ${size}
+                    </div>
+                    <div class="upload-actions">
+                        ${actions}
+                    </div>
+                </div>
+            `;
+        }).join('');
+        
+        uploadedSection.innerHTML = `
+            <h3><i class="fas fa-list"></i> Uploaded Content (${data.uploads.length})</h3>
+            <div class="uploads-list">
+                ${uploadsHtml}
+            </div>
+        `;
+        
+        // Update stats
+        const fileCountEl = document.getElementById('fileCount');
+        const sizeCountEl = document.getElementById('sizeCount');
+        const downloadCountEl = document.getElementById('downloadCount');
+        
+        if (fileCountEl && data.stats) {
+            fileCountEl.textContent = data.stats.max_files 
+                ? `${data.stats.files_count}/${data.stats.max_files}` 
+                : data.stats.files_count;
+        }
+        
+        if (sizeCountEl && data.stats) {
+            sizeCountEl.textContent = data.stats.max_size_mb 
+                ? `${data.stats.current_size_mb}/${data.stats.max_size_mb}` 
+                : data.stats.current_size_mb;
+        }
+    } catch (error) {
+        console.error('Failed to load uploaded files:', error);
+    }
+}
+
+// Load files on page load
+if (typeof isValid !== 'undefined' && isValid) {
+    document.addEventListener('DOMContentLoaded', () => {
+        loadUploadedFiles();
+    });
+}
