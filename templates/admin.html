@@ -41,6 +41,9 @@
                             </span>
                         </div>
                         <div class="session-actions">
+                            <button class="btn-icon btn-icon-sm" onclick="editSession({{ session.id }})" data-tooltip="Edit">
+                                <i class="fas fa-edit"></i>
+                            </button>
                             <button class="btn-icon btn-icon-sm" onclick="toggleSession({{ session.id }})" data-tooltip="Toggle">
                                 <i class="fas fa-power-off"></i>
                             </button>

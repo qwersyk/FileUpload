@@ -216,6 +216,38 @@ def create_session():
     })
 
 
+@app.route('/admin/session/<int:session_id>/get', methods=['GET'])
+@login_required
+def get_session(session_id):
+    session = UploadSession.query.get_or_404(session_id)
+    if session.user_id != current_user.id:
+        abort(403)
+    
+    # Calculate hours until expiration
+    expires_hours = None
+    if session.expires_at:
+        delta = session.expires_at - datetime.utcnow()
+        expires_hours = int(delta.total_seconds() / 3600)
+        if expires_hours < 0:
+            expires_hours = 0
+    
+    return jsonify({
+        'success': True,
+        'session': {
+            'id': session.id,
+            'short_code': session.short_code,
+            'custom_name': session.custom_name,
+            'max_size_mb': session.max_size_mb,
+            'max_files': session.max_files,
+            'max_downloads': session.max_downloads,
+            'admin_only': session.admin_only,
+            'allowed_file_types': session.allowed_file_types or 'any',
+            'expires_hours': expires_hours,
+            'has_pin': bool(session.pin_code)
+        }
+    })
+
+
 @app.route('/admin/session/<int:session_id>/edit', methods=['POST'])
 @login_required
 def edit_session(session_id):
@@ -226,27 +258,37 @@ def edit_session(session_id):
     data = request.get_json()
     
     # Update session properties
-    if 'title' in data:
-        session.title = data['title']
-    if 'description' in data:
-        session.description = data['description']
-    if 'max_file_size' in data:
-        session.max_file_size = int(data['max_file_size'])
+    if 'custom_name' in data:
+        session.custom_name = data['custom_name'] if data['custom_name'] else None
+    
+    if 'max_size_mb' in data:
+        session.max_size_mb = int(data['max_size_mb']) if data['max_size_mb'] else None
+    
     if 'max_files' in data:
-        session.max_files = int(data['max_files'])
+        session.max_files = int(data['max_files']) if data['max_files'] else None
+    
     if 'max_downloads' in data:
-        session.max_downloads = int(data['max_downloads'])
-    if 'require_pin' in data:
-        session.require_pin = data['require_pin']
-    if 'pin_code' in data and data['pin_code']:
-        session.pin_code = data['pin_code']
+        session.max_downloads = int(data['max_downloads']) if data['max_downloads'] else None
+    
+    if 'admin_only' in data:
+        session.admin_only = bool(data['admin_only'])
+    
     if 'allowed_file_types' in data:
         session.allowed_file_types = data['allowed_file_types']
-    if 'expires_at' in data and data['expires_at']:
-        try:
-            session.expires_at = datetime.fromisoformat(data['expires_at'].replace('Z', '+00:00'))
-        except:
-            pass
+    
+    # Update expiration
+    if 'expires_hours' in data:
+        if data['expires_hours']:
+            session.expires_at = datetime.utcnow() + timedelta(hours=int(data['expires_hours']))
+        else:
+            session.expires_at = None
+    
+    # Update PIN
+    if 'pin_code' in data:
+        if data['pin_code']:
+            session.pin_code = generate_password_hash(data['pin_code'])
+        # Note: We don't remove existing PIN if empty string is provided
+        # This is intentional to prevent accidental PIN removal
     
     db.session.commit()
     
@@ -254,14 +296,12 @@ def edit_session(session_id):
         'success': True,
         'session': {
             'id': session.id,
-            'title': session.title,
-            'description': session.description,
-            'max_file_size': session.max_file_size,
+            'custom_name': session.custom_name,
+            'max_size_mb': session.max_size_mb,
             'max_files': session.max_files,
             'max_downloads': session.max_downloads,
-            'require_pin': session.require_pin,
-            'allowed_file_types': session.allowed_file_types,
-            'expires_at': session.expires_at.isoformat() if session.expires_at else None
+            'admin_only': session.admin_only,
+            'allowed_file_types': session.allowed_file_types
         }
     })
 

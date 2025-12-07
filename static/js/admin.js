@@ -13,6 +13,8 @@ function showCreateModal() {
 function hideCreateModal() {
     document.getElementById('createModal').classList.remove('active');
     document.getElementById('createSessionForm').reset();
+    document.getElementById('custom_code').readOnly = false;
+    document.getElementById('pin_code').placeholder = 'Optional PIN';
     currentEditSessionId = null;
 }
 
@@ -20,20 +22,44 @@ function hideCreateModal() {
 async function editSession(sessionId) {
     currentEditSessionId = sessionId;
     
-    // Get session data from the page
-    const sessionCard = document.querySelector(`.session-card[data-session-id="${sessionId}"]`);
-    const sessionName = sessionCard.querySelector('h3').textContent.trim().replace(/Session\s+/, '').split(/\s+/)[0];
-    const sessionCode = sessionCard.querySelector('.session-code').textContent.trim();
-    
-    // Fill the form
-    document.getElementById('custom_name').value = sessionName !== sessionCode ? sessionName : '';
-    document.getElementById('custom_code').value = sessionCode;
-    document.getElementById('custom_code').readOnly = true;
-    
-    // Show modal
-    document.getElementById('createModal').classList.add('active');
-    document.querySelector('#createModal h2').innerHTML = '<i class="fas fa-edit"></i> Edit Session';
-    document.querySelector('#createModal button[type="submit"]').innerHTML = '<i class="fas fa-save"></i> Save Changes';
+    try {
+        // Fetch session data from server
+        const response = await fetch(`/admin/session/${sessionId}/get`);
+        const result = await response.json();
+        
+        if (!result.success) {
+            showNotification('Failed to load session data', 'error');
+            return;
+        }
+        
+        const session = result.session;
+        
+        // Fill the form with session data
+        document.getElementById('custom_name').value = session.custom_name || '';
+        document.getElementById('custom_code').value = session.short_code;
+        document.getElementById('custom_code').readOnly = true;
+        document.getElementById('allowed_file_types').value = session.allowed_file_types;
+        document.getElementById('expires_hours').value = session.expires_hours || '';
+        document.getElementById('max_files').value = session.max_files || '';
+        document.getElementById('max_size_mb').value = session.max_size_mb || '';
+        document.getElementById('max_downloads').value = session.max_downloads || '';
+        document.getElementById('admin_only').checked = session.admin_only;
+        
+        // Clear PIN field but show a note if PIN exists
+        document.getElementById('pin_code').value = '';
+        if (session.has_pin) {
+            document.getElementById('pin_code').placeholder = 'Leave empty to keep current PIN';
+        } else {
+            document.getElementById('pin_code').placeholder = 'Optional PIN';
+        }
+        
+        // Show modal
+        document.getElementById('createModal').classList.add('active');
+        document.querySelector('#createModal h2').innerHTML = '<i class="fas fa-edit"></i> Edit Session';
+        document.querySelector('#createModal button[type="submit"]').innerHTML = '<i class="fas fa-save"></i> Save Changes';
+    } catch (error) {
+        showNotification('Network error', 'error');
+    }
 }
 
 // QR Modal
