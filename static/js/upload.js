@@ -1,6 +1,7 @@
 // Upload Page JavaScript
 
 let selectedFiles = [];
+const selectedFileKeys = new Set();
 
 // Hide upload forms if limit reached
 document.addEventListener('DOMContentLoaded', function() {
@@ -76,8 +77,11 @@ function switchTab(tabName, event) {
 // File Upload Handling
 const dropZone = document.getElementById('dropZone');
 const fileInput = document.getElementById('fileInput');
+const folderInput = document.getElementById('folderInput');
 const fileList = document.getElementById('fileList');
 const uploadBtn = document.getElementById('uploadBtn');
+const pickFilesBtn = document.getElementById('pickFilesBtn');
+const pickFolderBtn = document.getElementById('pickFolderBtn');
 
 // Click to browse
 dropZone.addEventListener('click', (e) => {
@@ -85,6 +89,14 @@ dropZone.addEventListener('click', (e) => {
         fileInput.click();
     }
 });
+
+if (pickFilesBtn) {
+    pickFilesBtn.addEventListener('click', () => fileInput.click());
+}
+
+if (pickFolderBtn) {
+    pickFolderBtn.addEventListener('click', () => folderInput.click());
+}
 
 // Drag and drop
 dropZone.addEventListener('dragover', (e) => {
@@ -108,16 +120,38 @@ dropZone.addEventListener('drop', (e) => {
 fileInput.addEventListener('change', (e) => {
     const files = Array.from(e.target.files);
     addFiles(files);
+    fileInput.value = '';
+});
+
+folderInput.addEventListener('change', (e) => {
+    const files = Array.from(e.target.files);
+    addFiles(files);
+    folderInput.value = '';
 });
 
 function addFiles(files) {
-    selectedFiles = [...selectedFiles, ...files];
+    const mappedFiles = files.map((file) => {
+        const relativePath = file.webkitRelativePath || '';
+        return { file, relativePath };
+    });
+    mappedFiles.forEach((entry) => {
+        const key = `${entry.relativePath || ''}|${entry.file.name}|${entry.file.size}`;
+        if (!selectedFileKeys.has(key)) {
+            selectedFileKeys.add(key);
+            selectedFiles.push(entry);
+        }
+    });
     renderFileList();
     uploadBtn.disabled = selectedFiles.length === 0;
 }
 
 function removeFile(index) {
-    selectedFiles.splice(index, 1);
+    const removed = selectedFiles.splice(index, 1);
+    if (removed.length) {
+        const entry = removed[0];
+        const key = `${entry.relativePath || ''}|${entry.file.name}|${entry.file.size}`;
+        selectedFileKeys.delete(key);
+    }
     renderFileList();
     uploadBtn.disabled = selectedFiles.length === 0;
 }
@@ -125,13 +159,19 @@ function removeFile(index) {
 function renderFileList() {
     fileList.innerHTML = '';
     
-    selectedFiles.forEach((file, index) => {
+    selectedFiles.forEach((entry, index) => {
+        const file = entry.file;
+        const relativePath = entry.relativePath ? entry.relativePath.replace(file.name, '').replace(/\/$/, '') : '';
+        const preview = getLocalPreview(file);
         const fileItem = document.createElement('div');
         fileItem.className = 'file-item';
         fileItem.innerHTML = `
             <div class="file-item-info">
-                <i class="fas fa-file"></i>
-                <span class="file-item-name">${file.name}</span>
+                <div class="file-item-preview">${preview}</div>
+                <div class="file-item-text">
+                    <span class="file-item-name">${file.name}</span>
+                    ${relativePath ? `<span class="file-item-path">${relativePath}</span>` : ''}
+                </div>
             </div>
             <span class="file-item-size">${formatFileSize(file.size)}</span>
             <button type="button" class="btn-icon-sm btn-danger" onclick="removeFile(${index})">
@@ -140,6 +180,24 @@ function renderFileList() {
         `;
         fileList.appendChild(fileItem);
     });
+}
+
+function getLocalPreview(file) {
+    const type = file.type || '';
+    if (type.startsWith('image/')) {
+        const url = URL.createObjectURL(file);
+        return `<img src="${url}" alt="${file.name}" onload="URL.revokeObjectURL('${url}')">`;
+    }
+    if (type.startsWith('video/')) {
+        return `<div class="file-preview-icon"><i class="fas fa-play"></i></div>`;
+    }
+    if (type === 'application/pdf') {
+        return `<div class="file-preview-icon"><i class="fas fa-file-pdf"></i></div>`;
+    }
+    if (type.startsWith('text/')) {
+        return `<div class="file-preview-icon"><i class="fas fa-file-alt"></i></div>`;
+    }
+    return `<div class="file-preview-icon"><i class="fas fa-file"></i></div>`;
 }
 
 // File Upload Form
@@ -154,11 +212,15 @@ document.getElementById('fileUploadForm').addEventListener('submit', async (e) =
     uploadBtn.disabled = true;
     uploadBtn.innerHTML = '<span class="loading"></span> Uploading...';
     
-    for (const file of selectedFiles) {
+    for (const entry of selectedFiles) {
+        const file = entry.file;
         const formData = new FormData();
         formData.append('file', file);
         formData.append('type', 'file');
         formData.append('pin', currentPin);
+        if (entry.relativePath) {
+            formData.append('relative_path', entry.relativePath);
+        }
         
         const expires = document.getElementById('fileExpires').value;
         if (expires) {
@@ -188,6 +250,7 @@ document.getElementById('fileUploadForm').addEventListener('submit', async (e) =
     }
     
     selectedFiles = [];
+    selectedFileKeys.clear();
     renderFileList();
     uploadBtn.innerHTML = '<i class="fas fa-upload"></i> Upload';
     uploadBtn.disabled = true;
@@ -272,3 +335,129 @@ document.getElementById('textUploadForm').addEventListener('submit', async (e) =
         submitBtn.innerHTML = '<i class="fas fa-save"></i> Save Text';
     }
 });
+
+// Uploads manager
+const uploadsList = document.querySelector('.uploads-list');
+if (uploadsList) {
+    const selectAllCheckbox = document.getElementById('selectAllUploads');
+    const downloadSelectedBtn = document.getElementById('downloadSelectedBtn');
+    const downloadAllBtn = document.getElementById('downloadAllBtn');
+    const uploadsSearch = document.getElementById('uploadsSearch');
+    const uploadsFilter = document.getElementById('uploadsFilter');
+    const uploadsSort = document.getElementById('uploadsSort');
+
+    const uploadItems = Array.from(document.querySelectorAll('.upload-item'));
+
+    const updateSelectionState = () => {
+        const visibleItems = uploadItems.filter((item) => !item.classList.contains('is-hidden'));
+        const selectedItems = visibleItems.filter((item) => item.querySelector('.upload-checkbox').checked);
+        downloadSelectedBtn.disabled = selectedItems.length === 0;
+        if (selectAllCheckbox) {
+            selectAllCheckbox.checked = selectedItems.length > 0 && selectedItems.length === visibleItems.length;
+            selectAllCheckbox.indeterminate = selectedItems.length > 0 && selectedItems.length < visibleItems.length;
+        }
+    };
+
+    const applyFilters = () => {
+        const searchValue = uploadsSearch.value.trim().toLowerCase();
+        const typeFilter = uploadsFilter.value;
+
+        uploadItems.forEach((item) => {
+            const name = (item.dataset.uploadName || '').toLowerCase();
+            const path = (item.dataset.uploadPath || '').toLowerCase();
+            const type = item.dataset.uploadType || '';
+            const matchesSearch = !searchValue || name.includes(searchValue) || path.includes(searchValue);
+            const matchesType = typeFilter === 'all' || type === typeFilter;
+            item.classList.toggle('is-hidden', !(matchesSearch && matchesType));
+        });
+        updateSelectionState();
+    };
+
+    const applySort = () => {
+        const sortValue = uploadsSort.value;
+        const items = [...uploadItems];
+        const multiplier = sortValue === 'oldest' ? 1 : -1;
+        items.sort((a, b) => {
+            if (sortValue === 'name') {
+                return (a.dataset.uploadName || '').localeCompare(b.dataset.uploadName || '');
+            }
+            if (sortValue === 'size') {
+                return Number(a.dataset.uploadSize || 0) - Number(b.dataset.uploadSize || 0);
+            }
+            const dateA = new Date(a.dataset.uploadedAt || 0);
+            const dateB = new Date(b.dataset.uploadedAt || 0);
+            return (dateA - dateB) * multiplier;
+        });
+        items.forEach((item) => uploadsList.appendChild(item));
+    };
+
+    const getVisibleItems = () => uploadItems.filter((item) => !item.classList.contains('is-hidden'));
+
+    const downloadBatch = async (items) => {
+        const uploadIds = items.map((item) => Number(item.dataset.uploadId));
+        if (!uploadIds.length) {
+            showNotification('No uploads selected', 'error');
+            return;
+        }
+        try {
+            const response = await fetch(`/${sessionCode}/download-batch`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ upload_ids: uploadIds })
+            });
+            if (!response.ok) {
+                const result = await response.json();
+                showNotification(result.error || 'Failed to download files', 'error');
+                return;
+            }
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = `${sessionCode}_uploads.zip`;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (error) {
+            showNotification('Network error while downloading', 'error');
+        }
+    };
+
+    uploadItems.forEach((item) => {
+        const checkbox = item.querySelector('.upload-checkbox');
+        checkbox.addEventListener('change', updateSelectionState);
+    });
+
+    if (selectAllCheckbox) {
+        selectAllCheckbox.addEventListener('change', (event) => {
+            const isChecked = event.target.checked;
+            getVisibleItems().forEach((item) => {
+                item.querySelector('.upload-checkbox').checked = isChecked;
+            });
+            updateSelectionState();
+        });
+    }
+
+    if (downloadSelectedBtn) {
+        downloadSelectedBtn.addEventListener('click', () => {
+            const selected = getVisibleItems().filter((item) => item.querySelector('.upload-checkbox').checked);
+            downloadBatch(selected);
+        });
+    }
+
+    if (downloadAllBtn) {
+        downloadAllBtn.addEventListener('click', () => {
+            downloadBatch(getVisibleItems());
+        });
+    }
+
+    uploadsSearch.addEventListener('input', applyFilters);
+    uploadsFilter.addEventListener('change', applyFilters);
+    uploadsSort.addEventListener('change', applySort);
+
+    applyFilters();
+    applySort();
+}

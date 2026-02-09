@@ -70,10 +70,21 @@
                         <input type="hidden" name="type" value="file">
                         <input type="hidden" name="pin" id="filePinInput">
                         
+                        <div class="file-picker-actions">
+                            <button type="button" class="btn btn-secondary btn-sm" id="pickFilesBtn">
+                                <i class="fas fa-folder-open"></i> Select Files
+                            </button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="pickFolderBtn">
+                                <i class="fas fa-folder-tree"></i> Select Folder
+                            </button>
+                            <span class="file-picker-hint">Folder structure is preserved when uploading.</span>
+                        </div>
+
                         <div class="file-drop-zone" id="dropZone">
                             <i class="fas fa-cloud-upload-alt"></i>
                             <p>Click to select files or drag & drop here</p>
                             <input type="file" id="fileInput" name="file" multiple style="display:none">
+                            <input type="file" id="folderInput" name="folder" webkitdirectory directory multiple style="display:none">
                         </div>
                         
                         <div id="fileList" class="file-list"></div>
@@ -172,38 +183,133 @@
             {% if session.uploads %}
             <div class="uploaded-files">
                 <h3><i class="fas fa-list"></i> Uploaded Content ({{ session.uploads|length }})</h3>
-                    <div class="uploads-list">
-                        {% for upload in session.uploads %}
-                        <div class="upload-item">
-                            <div class="upload-info">
-                                {% if upload.upload_type == 'file' %}
-                                    <i class="fas fa-file-alt"></i>
-                                    <span class="upload-name" title="{{ upload.original_filename }}">{{ upload.original_filename }}</span>
-                                    <span class="upload-size">{{ "%.2f"|format(upload.file_size / 1024) }} KB</span>
-                                {% elif upload.upload_type == 'url' %}
-                                    <i class="fas fa-link"></i>
-                                    <span class="upload-name" title="{{ upload.content }}">{{ upload.content[:50] }}...</span>
-                                {% elif upload.upload_type == 'text' %}
-                                    <i class="fas fa-align-left"></i>
-                                    <span class="upload-name">Text snippet</span>
-                                {% endif %}
-                            </div>
-                            <div class="upload-actions">
-                                {% if upload.upload_type == 'url' %}
-                                    <a href="{{ upload.content }}" target="_blank" class="btn-icon btn-icon-sm" data-tooltip="Open Link">
-                                        <i class="fas fa-external-link-alt"></i>
-                                    </a>
-                                {% elif upload.upload_type == 'text' %}
-                                    <a href="{{ url_for('view_text', code=session.short_code, upload_id=upload.id) }}" target="_blank" class="btn-icon btn-icon-sm" data-tooltip="View Text">
-                                        <i class="fas fa-eye"></i>
-                                    </a>
-                                {% endif %}
-                                <a href="{{ url_for('download_file', code=session.short_code, upload_id=upload.id) }}" class="btn-icon btn-icon-sm" data-tooltip="Download">
-                                    <i class="fas fa-download"></i>
-                                </a>
-                            </div>
+                <div class="uploads-toolbar">
+                    <div class="toolbar-left">
+                        <label class="check-control">
+                            <input type="checkbox" id="selectAllUploads">
+                            <span>Select all</span>
+                        </label>
+                        <button class="btn btn-secondary btn-sm" id="downloadSelectedBtn" disabled>
+                            <i class="fas fa-cloud-download-alt"></i> Download selected
+                        </button>
+                        <button class="btn btn-secondary btn-sm" id="downloadAllBtn">
+                            <i class="fas fa-download"></i> Download all
+                        </button>
+                    </div>
+                    <div class="toolbar-right">
+                        <div class="input-with-icon">
+                            <i class="fas fa-search"></i>
+                            <input type="text" id="uploadsSearch" placeholder="Search by name or folder">
                         </div>
-                        {% endfor %}
+                        <select id="uploadsFilter" class="select-sm">
+                            <option value="all">All types</option>
+                            <option value="file">Files</option>
+                            <option value="url">Links</option>
+                            <option value="text">Text</option>
+                        </select>
+                        <select id="uploadsSort" class="select-sm">
+                            <option value="newest">Newest</option>
+                            <option value="oldest">Oldest</option>
+                            <option value="name">Name</option>
+                            <option value="size">Size</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="uploads-list">
+                    {% for upload in session.uploads %}
+                    {% set ext = upload.original_filename.rsplit('.', 1)[1].lower() if upload.original_filename and '.' in upload.original_filename else '' %}
+                    {% set is_image = ext in ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp'] %}
+                    {% set is_video = ext in ['mp4', 'webm', 'mov', 'mkv'] %}
+                    {% set is_pdf = ext == 'pdf' %}
+                    {% set is_text_file = ext in ['txt', 'md', 'csv', 'log'] %}
+                    {% set relative_path = upload.content if upload.upload_type == 'file' else '' %}
+                    <div class="upload-item"
+                         data-upload-id="{{ upload.id }}"
+                         data-upload-type="{{ upload.upload_type }}"
+                         data-upload-name="{% if upload.upload_type == 'file' %}{{ upload.original_filename }}{% elif upload.upload_type == 'url' %}{{ upload.content }}{% else %}Text snippet{% endif %}"
+                         data-upload-path="{{ relative_path }}"
+                         data-upload-size="{{ upload.file_size }}"
+                         data-uploaded-at="{{ upload.uploaded_at.isoformat() }}">
+                        <label class="upload-select">
+                            <input type="checkbox" class="upload-checkbox">
+                        </label>
+                        <div class="upload-thumb">
+                            {% if upload.upload_type == 'file' and is_image %}
+                                <img src="{{ url_for('preview_file', code=session.short_code, upload_id=upload.id) }}" alt="{{ upload.original_filename }}" loading="lazy">
+                            {% elif upload.upload_type == 'file' and is_video %}
+                                <div class="thumb-icon thumb-video">
+                                    <i class="fas fa-play"></i>
+                                    <span>Video</span>
+                                </div>
+                            {% elif upload.upload_type == 'file' and is_pdf %}
+                                <div class="thumb-icon thumb-pdf">
+                                    <i class="fas fa-file-pdf"></i>
+                                    <span>PDF</span>
+                                </div>
+                            {% elif upload.upload_type == 'file' and is_text_file %}
+                                <div class="thumb-icon thumb-text">
+                                    <i class="fas fa-file-alt"></i>
+                                    <span>TXT</span>
+                                </div>
+                            {% elif upload.upload_type == 'url' %}
+                                <div class="thumb-icon thumb-link">
+                                    <i class="fas fa-link"></i>
+                                    <span>URL</span>
+                                </div>
+                            {% elif upload.upload_type == 'text' %}
+                                <div class="thumb-icon thumb-text">
+                                    <i class="fas fa-align-left"></i>
+                                    <span>TEXT</span>
+                                </div>
+                            {% else %}
+                                <div class="thumb-icon thumb-file">
+                                    <i class="fas fa-file"></i>
+                                    <span>FILE</span>
+                                </div>
+                            {% endif %}
+                        </div>
+                        <div class="upload-info">
+                            {% if upload.upload_type == 'file' %}
+                                <div class="upload-meta">
+                                    <span class="upload-name" title="{{ upload.original_filename }}">{{ upload.original_filename }}</span>
+                                    {% if relative_path and '/' in relative_path %}
+                                        <span class="upload-path">{{ relative_path.rsplit('/', 1)[0] }}</span>
+                                    {% endif %}
+                                </div>
+                                <span class="upload-size">{{ "%.2f"|format(upload.file_size / 1024) }} KB</span>
+                            {% elif upload.upload_type == 'url' %}
+                                <div class="upload-meta">
+                                    <span class="upload-name" title="{{ upload.content }}">{{ upload.content[:60] }}{% if upload.content|length > 60 %}...{% endif %}</span>
+                                </div>
+                            {% elif upload.upload_type == 'text' %}
+                                <div class="upload-meta">
+                                    <span class="upload-name">Text snippet</span>
+                                    {% if upload.content %}
+                                        <span class="upload-path">{{ upload.content[:80] }}{% if upload.content|length > 80 %}...{% endif %}</span>
+                                    {% endif %}
+                                </div>
+                            {% endif %}
+                        </div>
+                        <div class="upload-actions">
+                            {% if upload.upload_type == 'url' %}
+                                <a href="{{ upload.content }}" target="_blank" class="btn-icon btn-icon-sm" data-tooltip="Open Link">
+                                    <i class="fas fa-external-link-alt"></i>
+                                </a>
+                            {% elif upload.upload_type == 'text' %}
+                                <a href="{{ url_for('view_text', code=session.short_code, upload_id=upload.id) }}" target="_blank" class="btn-icon btn-icon-sm" data-tooltip="View Text">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                            {% elif upload.upload_type == 'file' and (is_image or is_video or is_pdf or is_text_file) %}
+                                <a href="{{ url_for('preview_file', code=session.short_code, upload_id=upload.id) }}" target="_blank" class="btn-icon btn-icon-sm" data-tooltip="Preview">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                            {% endif %}
+                            <a href="{{ url_for('download_file', code=session.short_code, upload_id=upload.id) }}" class="btn-icon btn-icon-sm" data-tooltip="Download">
+                                <i class="fas fa-download"></i>
+                            </a>
+                        </div>
+                    </div>
+                    {% endfor %}
                 </div>
             </div>
             {% endif %}
