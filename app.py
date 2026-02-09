@@ -4,7 +4,9 @@ import string
 from datetime import datetime, timedelta
 from functools import wraps
 from io import BytesIO
+import mimetypes
 import qrcode
+import zipfile
 
 from flask import Flask, render_template, request, redirect, url_for, flash, send_file, abort, jsonify, session as flask_session
 from flask_sqlalchemy import SQLAlchemy
@@ -130,6 +132,26 @@ def verify_session_pin(upload_session, provided_pin=None):
     
     # Access denied
     return False
+
+
+def sanitize_relative_path(path_value):
+    if not path_value:
+        return None
+    normalized = path_value.replace('\\', '/').lstrip('/')
+    parts = [part for part in normalized.split('/') if part not in ('', '.', '..')]
+    if not parts:
+        return None
+    return '/'.join(parts)
+
+
+def is_previewable_file(filename):
+    ext = filename.rsplit('.', 1)[1].lower() if filename and '.' in filename else ''
+    return ext in {
+        'jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp',
+        'mp4', 'webm', 'mov', 'mkv',
+        'pdf',
+        'txt', 'md', 'csv', 'log'
+    }
 
 
 # Routes
@@ -489,12 +511,14 @@ def upload_file(code):
         filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
         file.save(filepath)
         
+        relative_path = sanitize_relative_path(request.form.get('relative_path'))
         upload = Upload(
             session_id=session.id,
             upload_type='file',
             filename=filename,
             original_filename=original_filename,
-            file_size=file_size
+            file_size=file_size,
+            content=relative_path
         )
         
         session.current_size += file_size
@@ -579,6 +603,60 @@ def download_file(code, upload_id):
         return upload.content, 200, {'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': 'attachment; filename="text.txt"'}
 
 
+@app.route('/<code>/download-batch', methods=['POST'])
+def download_batch(code):
+    session = UploadSession.query.filter_by(short_code=code).first_or_404()
+
+    if session.admin_only and not current_user.is_authenticated:
+        return jsonify({'success': False, 'error': 'Admin access required'}), 403
+
+    if session.pin_code and not verify_session_pin(session):
+        return jsonify({'success': False, 'error': 'Invalid PIN'}), 403
+
+    data = request.get_json(silent=True) or {}
+    upload_ids = data.get('upload_ids', [])
+    if not upload_ids:
+        return jsonify({'success': False, 'error': 'No uploads selected'}), 400
+
+    uploads = Upload.query.filter(Upload.id.in_(upload_ids), Upload.session_id == session.id).all()
+    if not uploads:
+        return jsonify({'success': False, 'error': 'No matching uploads found'}), 404
+
+    now = datetime.utcnow()
+    valid_uploads = [upload for upload in uploads if not upload.expires_at or upload.expires_at > now]
+    if not valid_uploads:
+        return jsonify({'success': False, 'error': 'Selected uploads have expired'}), 410
+
+    download_increment = len(valid_uploads)
+    if session.max_downloads and session.download_count + download_increment > session.max_downloads:
+        return jsonify({'success': False, 'error': 'Maximum downloads limit reached'}), 400
+
+    zip_buffer = BytesIO()
+    with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
+        for upload in valid_uploads:
+            if upload.upload_type == 'file':
+                filepath = os.path.join(app.config['UPLOAD_FOLDER'], upload.filename)
+                if not os.path.exists(filepath):
+                    continue
+                archive_name = sanitize_relative_path(upload.content) or upload.original_filename
+                zip_file.write(filepath, arcname=archive_name)
+            elif upload.upload_type == 'url':
+                url_content = f"{upload.content}\n"
+                filename = f"link_{upload.id}.txt"
+                zip_file.writestr(filename, url_content)
+            elif upload.upload_type == 'text':
+                filename = f"text_{upload.id}.txt"
+                zip_file.writestr(filename, upload.content or '')
+
+    session.download_count += download_increment
+    if session.max_downloads and session.download_count >= session.max_downloads:
+        session.is_active = False
+    db.session.commit()
+
+    zip_buffer.seek(0)
+    return send_file(zip_buffer, as_attachment=True, download_name=f'{session.short_code}_uploads.zip', mimetype='application/zip')
+
+
 @app.route('/<code>/view/<int:upload_id>')
 def view_text(code, upload_id):
     session = UploadSession.query.filter_by(short_code=code).first_or_404()
@@ -607,6 +685,38 @@ def view_text(code, upload_id):
     
     # Return text content for viewing in browser
     return upload.content, 200, {'Content-Type': 'text/plain; charset=utf-8'}
+
+
+@app.route('/<code>/preview/<int:upload_id>')
+def preview_file(code, upload_id):
+    session = UploadSession.query.filter_by(short_code=code).first_or_404()
+    upload = Upload.query.get_or_404(upload_id)
+
+    if upload.session_id != session.id:
+        abort(404)
+
+    if session.admin_only and not current_user.is_authenticated:
+        flash('Admin access required. Please login.', 'error')
+        return redirect(url_for('login', next=request.url))
+
+    if session.pin_code and not verify_session_pin(session):
+        abort(403)
+
+    if upload.expires_at and datetime.utcnow() > upload.expires_at:
+        abort(410)
+
+    if upload.upload_type != 'file':
+        abort(400)
+
+    if not is_previewable_file(upload.original_filename):
+        abort(415)
+
+    filepath = os.path.join(app.config['UPLOAD_FOLDER'], upload.filename)
+    if not os.path.exists(filepath):
+        abort(404)
+
+    mimetype, _ = mimetypes.guess_type(upload.original_filename)
+    return send_file(filepath, as_attachment=False, download_name=upload.original_filename, mimetype=mimetype)
 
 
 @app.route('/<code>/qr')
