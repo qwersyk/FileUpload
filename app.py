@@ -1,7 +1,6 @@
 import os
 import secrets
 import string
-import re
 from datetime import datetime, timedelta
 from functools import wraps
 from io import BytesIO
@@ -160,6 +159,24 @@ def is_previewable_file(filename):
 def is_html_file(filename):
     ext = filename.rsplit('.', 1)[1].lower() if filename and '.' in filename else ''
     return ext in {'html', 'htm'}
+
+
+def inject_base_href(html_content, base_href):
+    base_tag = f'<base href="{base_href}">'
+    lowered = html_content.lower()
+
+    head_close_index = lowered.find('</head>')
+    if head_close_index != -1:
+        return f'{html_content[:head_close_index]}{base_tag}{html_content[head_close_index:]}'
+
+    head_open_index = lowered.find('<head')
+    if head_open_index != -1:
+        head_end_index = html_content.find('>', head_open_index)
+        if head_end_index != -1:
+            insert_at = head_end_index + 1
+            return f'{html_content[:insert_at]}{base_tag}{html_content[insert_at:]}'
+
+    return f'<html><head>{base_tag}</head><body>{html_content}</body></html>'
 
 
 # Routes
@@ -779,15 +796,7 @@ def preview_file(code, upload_id):
             code=session.short_code,
             relative_path=f'{base_dir}/' if base_dir else ''
         )
-        base_tag = f'<base href="{resource_base_url}">'
-        head_close = re.search(r'</head\s*>', html_content, flags=re.IGNORECASE)
-        head_open = re.search(r'<head[^>]*>', html_content, flags=re.IGNORECASE)
-        if head_close:
-            preview_html_content = f'{html_content[:head_close.start()]}{base_tag}{html_content[head_close.start():]}'
-        elif head_open:
-            preview_html_content = f'{html_content[:head_open.end()]}{base_tag}{html_content[head_open.end():]}'
-        else:
-            preview_html_content = f'<html><head>{base_tag}</head><body>{html_content}</body></html>'
+        preview_html_content = inject_base_href(html_content, resource_base_url)
         return render_template(
             'html_preview.html',
             session=session,
