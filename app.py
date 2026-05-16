@@ -1,6 +1,9 @@
 import os
+import posixpath
 import secrets
 import string
+import re
+from html import escape as html_escape
 from datetime import datetime, timedelta
 from functools import wraps
 from io import BytesIO
@@ -111,7 +114,7 @@ def check_pin(session, pin):
 
 
 def verify_session_pin(upload_session, provided_pin=None):
-    """Verify PIN for session with session storage"""
+    """Verify a session PIN from the provided value or stored session state."""
     # If no PIN required, access granted
     if not upload_session.pin_code:
         return True
@@ -135,6 +138,7 @@ def verify_session_pin(upload_session, provided_pin=None):
 
 
 def sanitize_relative_path(path_value):
+    """Normalize uploaded relative paths and strip traversal segments."""
     if not path_value:
         return None
     normalized = path_value.replace('\\', '/').lstrip('/')
@@ -150,8 +154,33 @@ def is_previewable_file(filename):
         'jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp',
         'mp4', 'webm', 'mov', 'mkv',
         'pdf',
+        'html', 'htm',
         'txt', 'md', 'csv', 'log'
     }
+
+
+def is_html_file(filename):
+    ext = filename.rsplit('.', 1)[1].lower() if filename and '.' in filename else ''
+    return ext in {'html', 'htm'}
+
+
+def inject_base_href(html_content, base_href):
+    html_content = re.sub(r'<base\b[^>]*>', '', html_content, flags=re.IGNORECASE)
+    base_tag = f'<base href="{html_escape(base_href, quote=True)}">'
+    lowered = html_content.lower()
+
+    head_close_index = lowered.find('</head>')
+    if head_close_index != -1:
+        return f'{html_content[:head_close_index]}{base_tag}{html_content[head_close_index:]}'
+
+    head_open_index = lowered.find('<head')
+    if head_open_index != -1:
+        head_end_index = html_content.find('>', head_open_index)
+        if head_end_index != -1:
+            insert_at = head_end_index + 1
+            return f'{html_content[:insert_at]}{base_tag}{html_content[insert_at:]}'
+
+    return f'<html><head>{base_tag}</head><body>{html_content}</body></html>'
 
 
 # Routes
@@ -485,7 +514,7 @@ def upload_file(code):
                 elif allowed_type == 'audio' and file_ext in ['mp3', 'wav', 'ogg', 'flac', 'm4a']:
                     valid_extension = True
                     break
-                elif allowed_type == 'document' and file_ext in ['pdf', 'doc', 'docx', 'txt', 'rtf', 'odt']:
+                elif allowed_type == 'document' and file_ext in ['pdf', 'doc', 'docx', 'txt', 'rtf', 'odt', 'html', 'htm']:
                     valid_extension = True
                     break
                 elif allowed_type == 'archive' and file_ext in ['zip', 'rar', '7z', 'tar', 'gz']:
@@ -571,8 +600,7 @@ def download_file(code, upload_id):
     
     # Check PIN with session storage
     if session.pin_code:
-        pin = request.args.get('pin')
-        if not verify_session_pin(session, pin):
+        if not verify_session_pin(session):
             abort(403)
     
     # Check expiration
@@ -672,8 +700,7 @@ def view_text(code, upload_id):
     
     # Check PIN with session storage
     if session.pin_code:
-        pin = request.args.get('pin')
-        if not verify_session_pin(session, pin):
+        if not verify_session_pin(session):
             abort(403)
     
     # Check expiration
@@ -685,6 +712,50 @@ def view_text(code, upload_id):
     
     # Return text content for viewing in browser
     return upload.content, 200, {'Content-Type': 'text/plain; charset=utf-8'}
+
+
+@app.route('/<code>/files/', defaults={'relative_path': ''}, endpoint='session_file_root')
+@app.route('/<code>/files/<path:relative_path>', endpoint='session_file')
+def session_file(code, relative_path):
+    """Serve a stored file inline so HTML previews can load same-session assets."""
+    session = UploadSession.query.filter_by(short_code=code).first_or_404()
+
+    if session.admin_only and not current_user.is_authenticated:
+        flash('Admin access required. Please login.', 'error')
+        return redirect(url_for('login', next=request.url))
+
+    if session.pin_code:
+        if not verify_session_pin(session):
+            abort(403)
+
+    normalized_path = sanitize_relative_path(relative_path)
+    if relative_path and not normalized_path:
+        abort(404)
+
+    upload = None
+    if normalized_path:
+        upload = Upload.query.filter_by(
+            session_id=session.id,
+            upload_type='file',
+            content=normalized_path
+        ).first()
+
+        if not upload and '/' not in normalized_path:
+            upload = Upload.query.filter_by(
+                session_id=session.id,
+                upload_type='file',
+                original_filename=normalized_path
+            ).first()
+
+    if not upload:
+        abort(404)
+
+    filepath = os.path.join(app.config['UPLOAD_FOLDER'], upload.filename)
+    if not os.path.exists(filepath):
+        abort(404)
+
+    mimetype, _ = mimetypes.guess_type(upload.original_filename)
+    return send_file(filepath, as_attachment=False, download_name=upload.original_filename, mimetype=mimetype)
 
 
 @app.route('/<code>/preview/<int:upload_id>')
@@ -714,6 +785,29 @@ def preview_file(code, upload_id):
     filepath = os.path.join(app.config['UPLOAD_FOLDER'], upload.filename)
     if not os.path.exists(filepath):
         abort(404)
+
+    if is_html_file(upload.original_filename):
+        max_html_preview_bytes = 5 * 1024 * 1024
+        if upload.file_size and upload.file_size > max_html_preview_bytes:
+            abort(413)
+        try:
+            with open(filepath, 'r', encoding='utf-8') as html_file:
+                html_content = html_file.read()
+        except UnicodeDecodeError:
+            abort(415)
+        base_dir = sanitize_relative_path(posixpath.dirname(upload.content or '')) or ''
+        resource_base_url = (
+            url_for('session_file_root', code=session.short_code)
+            if not base_dir
+            else url_for('session_file', code=session.short_code, relative_path=f'{base_dir}/')
+        )
+        preview_html_content = inject_base_href(html_content, resource_base_url)
+        return render_template(
+            'html_preview.html',
+            session=session,
+            upload=upload,
+            html_content=preview_html_content,
+        )
 
     mimetype, _ = mimetypes.guess_type(upload.original_filename)
     return send_file(filepath, as_attachment=False, download_name=upload.original_filename, mimetype=mimetype)
