@@ -1,6 +1,7 @@
 import os
 import secrets
 import string
+import re
 from datetime import datetime, timedelta
 from functools import wraps
 from io import BytesIO
@@ -774,12 +775,20 @@ def preview_file(code, upload_id):
             code=session.short_code,
             relative_path=f'{base_dir}/' if base_dir else ''
         )
+        base_tag = f'<base href="{resource_base_url}">'
+        head_close = re.search(r'</head\s*>', html_content, flags=re.IGNORECASE)
+        head_open = re.search(r'<head[^>]*>', html_content, flags=re.IGNORECASE)
+        if head_close:
+            preview_html_content = f'{html_content[:head_close.start()]}{base_tag}{html_content[head_close.start():]}'
+        elif head_open:
+            preview_html_content = f'{html_content[:head_open.end()]}{base_tag}{html_content[head_open.end():]}'
+        else:
+            preview_html_content = f'<html><head>{base_tag}</head><body>{html_content}</body></html>'
         return render_template(
             'html_preview.html',
             session=session,
             upload=upload,
-            html_content=html_content,
-            resource_base_url=resource_base_url,
+            html_content=preview_html_content,
         )
 
     mimetype, _ = mimetypes.guess_type(upload.original_filename)

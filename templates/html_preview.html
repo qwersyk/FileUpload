@@ -2,10 +2,6 @@
 
 {% block title %}HTML Preview - {{ upload.original_filename }}{% endblock %}
 
-{% block extra_head %}
-<base href="{{ resource_base_url }}">
-{% endblock %}
-
 {% block content %}
 <div class="html-preview-page">
     <header class="html-preview-header">
@@ -29,7 +25,7 @@
     <section class="html-preview-frame-wrap">
         <iframe
             class="html-preview-frame"
-            sandbox="allow-scripts allow-forms allow-popups"
+            sandbox="allow-scripts allow-forms"
             srcdoc="{{ html_content|e }}"
             title="{{ upload.original_filename }}">
         </iframe>
