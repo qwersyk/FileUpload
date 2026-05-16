@@ -430,7 +430,7 @@ def upload_page(code):
         return redirect(url_for('login', next=request.url))
     
     # Check if PIN is already verified in session
-    pin_verified = verify_session_pin(session)
+    pin_verified = verify_session_pin(session, request.args.get('pin'))
     
     return render_template('upload.html', session=session, valid=valid, error=error, pin_verified=pin_verified)
 
@@ -617,7 +617,7 @@ def download_batch(code):
     if session.admin_only and not current_user.is_authenticated:
         return jsonify({'success': False, 'error': 'Admin access required'}), 403
 
-    if session.pin_code and not verify_session_pin(session):
+    if session.pin_code and not verify_session_pin(session, request.args.get('pin')):
         return jsonify({'success': False, 'error': 'Invalid PIN'}), 403
 
     data = request.get_json(silent=True) or {}
@@ -750,7 +750,7 @@ def preview_file(code, upload_id):
         flash('Admin access required. Please login.', 'error')
         return redirect(url_for('login', next=request.url))
 
-    if session.pin_code and not verify_session_pin(session):
+    if session.pin_code and not verify_session_pin(session, request.args.get('pin')):
         abort(403)
 
     if upload.expires_at and datetime.utcnow() > upload.expires_at:
