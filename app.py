@@ -1,6 +1,7 @@
 import os
 import secrets
 import string
+from html import escape as html_escape
 from datetime import datetime, timedelta
 from functools import wraps
 from io import BytesIO
@@ -24,6 +25,7 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['UPLOAD_FOLDER'] = 'uploads'
 app.config['MAX_CONTENT_LENGTH'] = 500 * 1024 * 1024  # 500MB max
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)  # Session expires in 30 days
+MAX_HTML_PREVIEW_BYTES = 5 * 1024 * 1024
 
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
@@ -162,7 +164,7 @@ def is_html_file(filename):
 
 
 def inject_base_href(html_content, base_href):
-    base_tag = f'<base href="{base_href}">'
+    base_tag = f'<base href="{html_escape(base_href, quote=True)}">'
     lowered = html_content.lower()
 
     head_close_index = lowered.find('</head>')
@@ -448,7 +450,7 @@ def upload_page(code):
         return redirect(url_for('login', next=request.url))
     
     # Check if PIN is already verified in session
-    pin_verified = verify_session_pin(session, request.args.get('pin'))
+    pin_verified = verify_session_pin(session)
     
     return render_template('upload.html', session=session, valid=valid, error=error, pin_verified=pin_verified)
 
@@ -596,8 +598,7 @@ def download_file(code, upload_id):
     
     # Check PIN with session storage
     if session.pin_code:
-        pin = request.args.get('pin')
-        if not verify_session_pin(session, pin):
+        if not verify_session_pin(session):
             abort(403)
     
     # Check expiration
@@ -635,7 +636,7 @@ def download_batch(code):
     if session.admin_only and not current_user.is_authenticated:
         return jsonify({'success': False, 'error': 'Admin access required'}), 403
 
-    if session.pin_code and not verify_session_pin(session, request.args.get('pin')):
+    if session.pin_code and not verify_session_pin(session):
         return jsonify({'success': False, 'error': 'Invalid PIN'}), 403
 
     data = request.get_json(silent=True) or {}
@@ -697,8 +698,7 @@ def view_text(code, upload_id):
     
     # Check PIN with session storage
     if session.pin_code:
-        pin = request.args.get('pin')
-        if not verify_session_pin(session, pin):
+        if not verify_session_pin(session):
             abort(403)
     
     # Check expiration
@@ -712,8 +712,8 @@ def view_text(code, upload_id):
     return upload.content, 200, {'Content-Type': 'text/plain; charset=utf-8'}
 
 
-@app.route('/<code>/files/', defaults={'relative_path': ''})
-@app.route('/<code>/files/<path:relative_path>')
+@app.route('/<code>/files/', defaults={'relative_path': ''}, endpoint='session_file_root')
+@app.route('/<code>/files/<path:relative_path>', endpoint='session_file')
 def session_file(code, relative_path):
     """Serve a stored file inline so HTML previews can load same-session assets."""
     session = UploadSession.query.filter_by(short_code=code).first_or_404()
@@ -723,8 +723,7 @@ def session_file(code, relative_path):
         return redirect(url_for('login', next=request.url))
 
     if session.pin_code:
-        pin = request.args.get('pin')
-        if not verify_session_pin(session, pin):
+        if not verify_session_pin(session):
             abort(403)
 
     normalized_path = sanitize_relative_path(relative_path)
@@ -769,7 +768,7 @@ def preview_file(code, upload_id):
         flash('Admin access required. Please login.', 'error')
         return redirect(url_for('login', next=request.url))
 
-    if session.pin_code and not verify_session_pin(session, request.args.get('pin')):
+    if session.pin_code and not verify_session_pin(session):
         abort(403)
 
     if upload.expires_at and datetime.utcnow() > upload.expires_at:
@@ -786,15 +785,18 @@ def preview_file(code, upload_id):
         abort(404)
 
     if is_html_file(upload.original_filename):
-        if upload.file_size and upload.file_size > 5 * 1024 * 1024:
+        if upload.file_size and upload.file_size > MAX_HTML_PREVIEW_BYTES:
             abort(413)
-        with open(filepath, 'r', encoding='utf-8', errors='replace') as html_file:
-            html_content = html_file.read()
+        try:
+            with open(filepath, 'r', encoding='utf-8') as html_file:
+                html_content = html_file.read()
+        except UnicodeDecodeError:
+            abort(415)
         base_dir = sanitize_relative_path(os.path.dirname(upload.content or '')) or ''
-        resource_base_url = url_for(
-            'session_file',
-            code=session.short_code,
-            relative_path=f'{base_dir}/' if base_dir else ''
+        resource_base_url = (
+            url_for('session_file_root', code=session.short_code)
+            if not base_dir
+            else url_for('session_file', code=session.short_code, relative_path=f'{base_dir}/')
         )
         preview_html_content = inject_base_href(html_content, resource_base_url)
         return render_template(
