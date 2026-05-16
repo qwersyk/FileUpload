@@ -136,6 +136,7 @@ def verify_session_pin(upload_session, provided_pin=None):
 
 
 def sanitize_relative_path(path_value):
+    """Normalize uploaded relative paths and strip traversal segments."""
     if not path_value:
         return None
     normalized = path_value.replace('\\', '/').lstrip('/')
@@ -697,6 +698,7 @@ def view_text(code, upload_id):
 @app.route('/<code>/files/', defaults={'relative_path': ''})
 @app.route('/<code>/files/<path:relative_path>')
 def session_file(code, relative_path):
+    """Serve a stored file inline so HTML previews can load same-session assets."""
     session = UploadSession.query.filter_by(short_code=code).first_or_404()
 
     if session.admin_only and not current_user.is_authenticated:
@@ -767,6 +769,8 @@ def preview_file(code, upload_id):
         abort(404)
 
     if is_html_file(upload.original_filename):
+        if upload.file_size and upload.file_size > 5 * 1024 * 1024:
+            abort(413)
         with open(filepath, 'r', encoding='utf-8', errors='replace') as html_file:
             html_content = html_file.read()
         base_dir = sanitize_relative_path(os.path.dirname(upload.content or '')) or ''
