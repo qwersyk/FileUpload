@@ -164,6 +164,14 @@ def is_html_file(filename):
     return ext in {'html', 'htm'}
 
 
+def get_html_open_path(upload):
+    """Return the browser path used to render an HTML upload directly."""
+    relative_path = sanitize_relative_path(upload.content)
+    if relative_path:
+        return relative_path
+    return sanitize_relative_path(upload.original_filename)
+
+
 def inject_base_href(html_content, base_href):
     html_content = re.sub(r'<base\b[^>]*>', '', html_content, flags=re.IGNORECASE)
     base_tag = f'<base href="{html_escape(base_href, quote=True)}">'
@@ -756,6 +764,42 @@ def session_file(code, relative_path):
 
     mimetype, _ = mimetypes.guess_type(upload.original_filename)
     return send_file(filepath, as_attachment=False, download_name=upload.original_filename, mimetype=mimetype)
+
+
+@app.route('/<code>/open/<int:upload_id>')
+def open_html_file(code, upload_id):
+    """Open an uploaded HTML file directly instead of inside the sandboxed preview page."""
+    session = UploadSession.query.filter_by(short_code=code).first_or_404()
+    upload = Upload.query.get_or_404(upload_id)
+
+    if upload.session_id != session.id:
+        abort(404)
+
+    if session.admin_only and not current_user.is_authenticated:
+        flash('Admin access required. Please login.', 'error')
+        return redirect(url_for('login', next=request.url))
+
+    if session.pin_code and not verify_session_pin(session):
+        abort(403)
+
+    if upload.expires_at and datetime.utcnow() > upload.expires_at:
+        abort(410)
+
+    if upload.upload_type != 'file':
+        abort(400)
+
+    if not is_html_file(upload.original_filename):
+        abort(415)
+
+    filepath = os.path.join(app.config['UPLOAD_FOLDER'], upload.filename)
+    if not os.path.exists(filepath):
+        abort(404)
+
+    html_open_path = get_html_open_path(upload)
+    if not html_open_path:
+        abort(404)
+
+    return redirect(url_for('session_file', code=session.short_code, relative_path=html_open_path))
 
 
 @app.route('/<code>/preview/<int:upload_id>')

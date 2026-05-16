@@ -13,6 +13,9 @@
             <p>Preview is rendered in a sandboxed iframe so scripts stay isolated from the app.</p>
         </div>
         <div class="html-preview-actions">
+            <a href="{{ url_for('open_html_file', code=session.short_code, upload_id=upload.id) }}" target="_blank" class="btn btn-primary">
+                <i class="fas fa-external-link-alt"></i> Open HTML
+            </a>
             <a href="{{ url_for('download_file', code=session.short_code, upload_id=upload.id) }}" class="btn btn-outline">
                 <i class="fas fa-download"></i> Download
             </a>
