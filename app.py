@@ -150,8 +150,14 @@ def is_previewable_file(filename):
         'jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp',
         'mp4', 'webm', 'mov', 'mkv',
         'pdf',
+        'html', 'htm',
         'txt', 'md', 'csv', 'log'
     }
+
+
+def is_html_file(filename):
+    ext = filename.rsplit('.', 1)[1].lower() if filename and '.' in filename else ''
+    return ext in {'html', 'htm'}
 
 
 # Routes
@@ -485,7 +491,7 @@ def upload_file(code):
                 elif allowed_type == 'audio' and file_ext in ['mp3', 'wav', 'ogg', 'flac', 'm4a']:
                     valid_extension = True
                     break
-                elif allowed_type == 'document' and file_ext in ['pdf', 'doc', 'docx', 'txt', 'rtf', 'odt']:
+                elif allowed_type == 'document' and file_ext in ['pdf', 'doc', 'docx', 'txt', 'rtf', 'odt', 'html', 'htm']:
                     valid_extension = True
                     break
                 elif allowed_type == 'archive' and file_ext in ['zip', 'rar', '7z', 'tar', 'gz']:
@@ -687,6 +693,50 @@ def view_text(code, upload_id):
     return upload.content, 200, {'Content-Type': 'text/plain; charset=utf-8'}
 
 
+@app.route('/<code>/files/', defaults={'relative_path': ''})
+@app.route('/<code>/files/<path:relative_path>')
+def session_file(code, relative_path):
+    session = UploadSession.query.filter_by(short_code=code).first_or_404()
+
+    if session.admin_only and not current_user.is_authenticated:
+        flash('Admin access required. Please login.', 'error')
+        return redirect(url_for('login', next=request.url))
+
+    if session.pin_code:
+        pin = request.args.get('pin')
+        if not verify_session_pin(session, pin):
+            abort(403)
+
+    normalized_path = sanitize_relative_path(relative_path)
+    if relative_path and not normalized_path:
+        abort(404)
+
+    upload = None
+    if normalized_path:
+        upload = Upload.query.filter_by(
+            session_id=session.id,
+            upload_type='file',
+            content=normalized_path
+        ).first()
+
+        if not upload and '/' not in normalized_path:
+            upload = Upload.query.filter_by(
+                session_id=session.id,
+                upload_type='file',
+                original_filename=normalized_path
+            ).first()
+
+    if not upload:
+        abort(404)
+
+    filepath = os.path.join(app.config['UPLOAD_FOLDER'], upload.filename)
+    if not os.path.exists(filepath):
+        abort(404)
+
+    mimetype, _ = mimetypes.guess_type(upload.original_filename)
+    return send_file(filepath, as_attachment=False, download_name=upload.original_filename, mimetype=mimetype)
+
+
 @app.route('/<code>/preview/<int:upload_id>')
 def preview_file(code, upload_id):
     session = UploadSession.query.filter_by(short_code=code).first_or_404()
@@ -714,6 +764,23 @@ def preview_file(code, upload_id):
     filepath = os.path.join(app.config['UPLOAD_FOLDER'], upload.filename)
     if not os.path.exists(filepath):
         abort(404)
+
+    if is_html_file(upload.original_filename):
+        with open(filepath, 'r', encoding='utf-8', errors='replace') as html_file:
+            html_content = html_file.read()
+        base_dir = sanitize_relative_path(os.path.dirname(upload.content or '')) or ''
+        resource_base_url = url_for(
+            'session_file',
+            code=session.short_code,
+            relative_path=f'{base_dir}/' if base_dir else ''
+        )
+        return render_template(
+            'html_preview.html',
+            session=session,
+            upload=upload,
+            html_content=html_content,
+            resource_base_url=resource_base_url,
+        )
 
     mimetype, _ = mimetypes.guess_type(upload.original_filename)
     return send_file(filepath, as_attachment=False, download_name=upload.original_filename, mimetype=mimetype)

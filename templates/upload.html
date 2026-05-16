@@ -221,6 +221,7 @@
                     {% set is_image = ext in ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp'] %}
                     {% set is_video = ext in ['mp4', 'webm', 'mov', 'mkv'] %}
                     {% set is_pdf = ext == 'pdf' %}
+                    {% set is_html = ext in ['html', 'htm'] %}
                     {% set is_text_file = ext in ['txt', 'md', 'csv', 'log'] %}
                     {% set relative_path = upload.content if upload.upload_type == 'file' else '' %}
                     <div class="upload-item"
@@ -245,6 +246,11 @@
                                 <div class="thumb-icon thumb-pdf">
                                     <i class="fas fa-file-pdf"></i>
                                     <span>PDF</span>
+                                </div>
+                            {% elif upload.upload_type == 'file' and is_html %}
+                                <div class="thumb-icon thumb-html">
+                                    <i class="fas fa-code"></i>
+                                    <span>HTML</span>
                                 </div>
                             {% elif upload.upload_type == 'file' and is_text_file %}
                                 <div class="thumb-icon thumb-text">
@@ -299,7 +305,7 @@
                                 <a href="{{ url_for('view_text', code=session.short_code, upload_id=upload.id) }}" target="_blank" class="btn-icon btn-icon-sm" data-tooltip="View Text">
                                     <i class="fas fa-eye"></i>
                                 </a>
-                            {% elif upload.upload_type == 'file' and (is_image or is_video or is_pdf or is_text_file) %}
+                            {% elif upload.upload_type == 'file' and (is_image or is_video or is_pdf or is_html or is_text_file) %}
                                 <a href="{{ url_for('preview_file', code=session.short_code, upload_id=upload.id) }}" target="_blank" class="btn-icon btn-icon-sm" data-tooltip="Preview">
                                     <i class="fas fa-eye"></i>
                                 </a>

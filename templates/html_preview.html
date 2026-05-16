@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}HTML Preview - {{ upload.original_filename }}{% endblock %}
+
+{% block extra_head %}
+<base href="{{ resource_base_url }}">
+{% endblock %}
+
+{% block content %}
+<div class="html-preview-page">
+    <header class="html-preview-header">
+        <div class="html-preview-title">
+            <span class="html-preview-kicker">
+                <i class="fas fa-code"></i> HTML Preview
+            </span>
+            <h1>{{ upload.original_filename }}</h1>
+            <p>Preview is rendered in a sandboxed iframe.</p>
+        </div>
+        <div class="html-preview-actions">
+            <a href="{{ url_for('download_file', code=session.short_code, upload_id=upload.id) }}" class="btn btn-outline">
+                <i class="fas fa-download"></i> Download
+            </a>
+            <a href="{{ url_for('upload_page', code=session.short_code) }}" class="btn btn-outline">
+                <i class="fas fa-arrow-left"></i> Back
+            </a>
+        </div>
+    </header>
+
+    <section class="html-preview-frame-wrap">
+        <iframe
+            class="html-preview-frame"
+            sandbox="allow-scripts allow-forms allow-popups"
+            srcdoc="{{ html_content|e }}"
+            title="{{ upload.original_filename }}">
+        </iframe>
+    </section>
+</div>
+{% endblock %}
