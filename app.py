@@ -1,6 +1,8 @@
 import os
+import posixpath
 import secrets
 import string
+import re
 from html import escape as html_escape
 from datetime import datetime, timedelta
 from functools import wraps
@@ -25,7 +27,6 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['UPLOAD_FOLDER'] = 'uploads'
 app.config['MAX_CONTENT_LENGTH'] = 500 * 1024 * 1024  # 500MB max
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)  # Session expires in 30 days
-MAX_HTML_PREVIEW_BYTES = 5 * 1024 * 1024
 
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
@@ -113,7 +114,7 @@ def check_pin(session, pin):
 
 
 def verify_session_pin(upload_session, provided_pin=None):
-    """Verify PIN for session with session storage"""
+    """Verify a session PIN from the provided value or stored session state."""
     # If no PIN required, access granted
     if not upload_session.pin_code:
         return True
@@ -164,6 +165,7 @@ def is_html_file(filename):
 
 
 def inject_base_href(html_content, base_href):
+    html_content = re.sub(r'<base\b[^>]*>', '', html_content, flags=re.IGNORECASE)
     base_tag = f'<base href="{html_escape(base_href, quote=True)}">'
     lowered = html_content.lower()
 
@@ -785,14 +787,15 @@ def preview_file(code, upload_id):
         abort(404)
 
     if is_html_file(upload.original_filename):
-        if upload.file_size and upload.file_size > MAX_HTML_PREVIEW_BYTES:
+        max_html_preview_bytes = 5 * 1024 * 1024
+        if upload.file_size and upload.file_size > max_html_preview_bytes:
             abort(413)
         try:
             with open(filepath, 'r', encoding='utf-8') as html_file:
                 html_content = html_file.read()
         except UnicodeDecodeError:
             abort(415)
-        base_dir = sanitize_relative_path(os.path.dirname(upload.content or '')) or ''
+        base_dir = sanitize_relative_path(posixpath.dirname(upload.content or '')) or ''
         resource_base_url = (
             url_for('session_file_root', code=session.short_code)
             if not base_dir
