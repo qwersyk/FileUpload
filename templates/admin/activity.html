@@ -1,0 +1,35 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_macros.html" import event_row %}
+{% block title %}Activity · FileUpload{% endblock %}
+
+{% block content %}
+<header class="page-head">
+    <div>
+        <h1>Activity</h1>
+    </div>
+</header>
+
+{% if events %}
+<div class="toolbar activity-tools">
+    <div class="search">{{ icon('search') }}<input class="input" type="search" id="event-search" aria-label="Search activity" placeholder="Find an event"></div>
+    <select class="input" id="event-kind" aria-label="Event type">
+        <option value="">All events</option>
+        <option value="access">Security</option>
+        <option value="share">Shares</option>
+        <option value="content">Files</option>
+        <option value="apps">Apps and tokens</option>
+    </select>
+</div>
+<section class="timeline">
+    <ul class="feed">
+        {% for event in events %}{{ event_row(event, show_ip=true) }}{% endfor %}
+    </ul>
+    <p class="panel empty" hidden id="no-events">No matching events</p>
+</section>
+{% else %}
+<div class="panel empty">
+    <h2>Nothing has happened yet</h2>
+    <p>Uploads, sign-ins and changes will be listed here as they happen.</p>
+</div>
+{% endif %}
+{% endblock %}

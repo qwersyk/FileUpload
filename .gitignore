@@ -1,0 +1,15 @@
+/target/
+/data/
+/instance/
+/uploads/
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+*.sqlite*
+*.pem
+*.key
+.DS_Store
+.vscode/
+.idea/

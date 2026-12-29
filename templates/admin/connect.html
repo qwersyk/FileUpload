@@ -1,0 +1,103 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Connect · FileUpload{% endblock %}
+
+{% block content %}
+<header class="page-head">
+    <div>
+        <h1>Connect</h1>
+    </div>
+</header>
+
+<section class="panel">
+    <div class="panel-head"><h2>MCP server</h2></div>
+    {% if user.mcp %}
+    <div class="panel-body stack">
+        <div class="copy-row">
+            <input class="input" readonly value="{{ mcp_url }}" aria-label="MCP server address" id="mcp-url">
+            <button class="btn" type="button" data-copy="{{ mcp_url }}" data-copy-label="Address copied">{{ icon('copy') }} Copy</button>
+        </div>
+        {% if not secure_origin %}
+        <p class="alert alert-warn">{{ icon('alert') }}
+            <span>ChatGPT and Claude only connect to public <strong>https</strong> addresses. Set <code>PUBLIC_BASE_URL</code> to the address people use to reach this site.</span>
+        </p>
+        {% endif %}
+        <div class="guides">
+            <details>
+                <summary>ChatGPT {{ icon('chevron-right') }}</summary>
+                <ol class="steps">
+                    <li><span>In ChatGPT, open <strong>Settings</strong>, then <strong>Apps and connectors</strong>. If you do not see an option to add your own, turn on developer mode under Advanced.</span></li>
+                    <li><span>Add a custom MCP server (connector) and paste the address above. Choose OAuth as the sign-in method.</span></li>
+                    <li><span>ChatGPT sends you here to sign in. Check the request and choose <strong>Allow access</strong>.</span></li>
+                    <li><span>In a chat, enable the connector and ask it to list your shares.</span></li>
+                </ol>
+            </details>
+            <details>
+                <summary>Claude and other MCP clients {{ icon('chevron-right') }}</summary>
+                <ol class="steps">
+                    <li><span>In Claude, open <strong>Settings</strong>, then <strong>Connectors</strong>, add a custom connector and paste the address. Approve the request when you are sent here.</span></li>
+                    <li><span>In Claude Code, run <code>claude mcp add --transport http fileupload {{ mcp_url }}</code> and then <code>/mcp</code> to sign in.</span></li>
+                    <li><span>Clients without sign-in support can send a personal token as <code>Authorization: Bearer …</code>.</span></li>
+                </ol>
+            </details>
+        </div>
+    </div>
+    {% else %}
+    <div class="panel-body muted">MCP is disabled on this server.</div>
+    {% endif %}
+</section>
+
+<section class="panel">
+    <div class="panel-head">
+        <h2>Connected apps</h2>
+    </div>
+    {% if apps %}
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>App</th><th>Can</th><th>Connected</th><th>Last used</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+                {% for app in apps %}
+                <tr>
+                    <td><strong>{{ app.name }}</strong></td>
+                    <td>{{ 'Read and change' if 'files.write' in app.scope else 'Read only' }}</td>
+                    <td class="muted"><time datetime="{{ app.created_at }}" data-relative></time></td>
+                    <td class="muted">{% if app.last_used_at %}<time datetime="{{ app.last_used_at }}" data-relative></time>{% else %}Never{% endif %}</td>
+                    <td class="col-actions"><button class="btn btn-sm btn-danger" type="button" data-revoke="{{ app.id }}" data-name="{{ app.name }}">Disconnect</button></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="panel-body muted">No connected apps.</div>
+    {% endif %}
+</section>
+
+<section class="panel">
+    <div class="panel-head">
+        <h2>Personal tokens</h2>
+        <span class="spacer"></span>
+        {% if user.mcp %}<button class="btn btn-sm" type="button" id="new-token">New token</button>{% endif %}
+    </div>
+    {% if personal %}
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Name</th><th>Can</th><th>Created</th><th>Last used</th><th>Expires</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+                {% for token in personal %}
+                <tr>
+                    <td><strong>{{ token.name }}</strong></td>
+                    <td>{{ 'Read and change' if 'files.write' in token.scope else 'Read only' }}</td>
+                    <td class="muted"><time datetime="{{ token.created_at }}" data-relative></time></td>
+                    <td class="muted">{% if token.last_used_at %}<time datetime="{{ token.last_used_at }}" data-relative></time>{% else %}Never{% endif %}</td>
+                    <td class="muted">{% if token.expires_at %}<time datetime="{{ token.expires_at }}" data-relative></time>{% else %}Never{% endif %}</td>
+                    <td class="col-actions"><button class="btn btn-sm btn-danger" type="button" data-revoke="{{ token.id }}" data-name="{{ token.name }}">Revoke</button></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="panel-body muted">Use a token for scripts. Keep it private.</div>
+    {% endif %}
+</section>
+{% endblock %}

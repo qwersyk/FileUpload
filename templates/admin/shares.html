@@ -1,0 +1,86 @@
+{% extends "admin/_layout.html" %}
+{% set library_kind = "share" if shares %}
+{% block title %}My shares · FileUpload{% endblock %}
+{% block content %}
+{% from "admin/_library.html" import tools, drop_target with context %}
+<h1 class="sr-only">My shares</h1>
+{{ drop_target() }}
+{% if shares %}
+<section class="library" data-library>
+    <div class="refine" id="filters" hidden>
+        <label class="field">Show
+            <select class="input" id="share-filter">
+                <option value="all">All shares</option>
+                <option value="active">Active</option>
+                <option value="closed">Closed</option>
+                <option value="starred">Starred</option>
+            </select>
+        </label>
+        <label class="field">Sort by
+            <select class="input" id="share-sort">
+                <option value="recent">Newest first</option>
+                <option value="name">Name A–Z</option>
+                <option value="size">Largest first</option>
+                <option value="expires">Closing soon</option>
+            </select>
+        </label>
+    </div>
+    <div class="panel folder-list">
+        <table class="table" id="shares-table" aria-label="Shares">
+            <tbody>
+                {% for share in shares %}
+                {% set mode = 'exchange' if share.allow_download and share.allow_upload else 'send' if share.allow_download else 'collect' if share.allow_upload else 'private' %}
+                {% set access = {'send':'Download only','collect':'Upload only','exchange':'Exchange','private':'Private'}[mode] %}
+                <tr data-motion="{{ share.id }}" data-id="{{ share.id }}" data-code="{{ share.code }}" data-url="{{ share.url }}"
+                    data-name="{{ share.name or share.code }}" data-state="{{ share.state }}" data-items="{{ share['items'] }}"
+                    data-starred="{{ 1 if share.starred else 0 }}" data-size="{{ share.bytes }}" data-expires="{{ share.expires_at or '' }}" data-created="{{ share.created_at }}">
+                    <td class="share-info">
+                        <a class="share-name" href="/{{ share.code }}">
+                            {% set glyph = {'send':'download','collect':'upload','exchange':'exchange','private':'lock'}[mode] %}
+                            <svg class="mini-folder" viewBox="0 0 60 51" role="img" aria-label="{{ access }}">
+                                <use href="#icon-share-folder" width="60" height="51"/>
+                                <use href="#icon-{{ glyph }}" x="19" y="19" width="22" height="22"
+                                     fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                            <span class="share-caption">
+                                <strong class="truncate" title="{{ share.name or share.code }}">{{ share.name or share.code }}</strong>
+                                <span class="subline truncate">{{ share['items'] }} {{ 'item' if share['items'] == 1 else 'items' }}{% if share.bytes %} · {{ share.bytes|filesize }}{% endif %}</span>
+                            </span>
+                        </a>
+                    </td>
+                    <td class="share-mode">
+                        {% if share.has_pin or share.admin_only %}{{ icon('lock') }}{% endif %}
+                        {{ access }}
+                    </td>
+                    <td class="share-status">
+                        {% if share.state != 'active' %}
+                        <span class="chip chip-{{ share.state }}">{{ {'paused': 'Paused', 'expired': 'Expired', 'exhausted': 'Limit reached'}[share.state] }}</span>
+                        {% elif share.expires_at %}
+                        <span>Closes <time datetime="{{ share.expires_at }}" data-relative>{{ share.expires_at[:10] }}</time></span>
+                        {% endif %}
+                    </td>
+                    <td class="col-actions">
+                        <button class="icon-btn star" {% if not share.starred %}hidden{% endif %} type="button" data-action="star" aria-label="Unstar share" title="Unstar share">{{ icon('star') }}</button>
+                        <button class="icon-btn copy-link" type="button" data-action="copy" aria-label="Copy link" title="Copy link">{{ icon('link') }}</button>
+                        <button class="icon-btn" type="button" data-action="menu" data-menu aria-label="More actions">{{ icon('more') }}</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div class="empty" id="shares-none" hidden>
+            <h2>No matching shares</h2>
+            <button class="btn" type="button" id="clear-filters">Show all shares</button>
+        </div>
+    </div>
+</section>
+{% else %}
+<section class="empty-library">
+    <img src="{{ static_url('favicon.svg') }}" alt="" width="52" height="52">
+    <h2>Share your first files</h2>
+    <p>Drop files here or create a share to collect them.</p>
+    {{ tools("share", false) }}
+</section>
+{% endif %}
+{% include "_share_dialog.html" %}
+{% endblock %}

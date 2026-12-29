@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="color-scheme" content="light dark">
+    <title>{% block title %}FileUpload{% endblock %}</title>
+    <link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml">
+    <link rel="stylesheet" href="{{ static_url('css/app.css') }}">
+    <link rel="stylesheet" href="{{ static_url('css/flow.css') }}">
+</head>
+<body{% block body_attrs %}{% endblock %}>
+{% block icons %}{% include '_icons.svg' %}{% endblock %}
+{% block body %}
+<div class="{% block layout %}public-page{% endblock %}">
+    <header class="workspace-bar">
+        <a class="brand" href="/" aria-label="FileUpload" title="Home">
+            <span>FileUpload</span>
+        </a>
+        {% block topbar %}{% endblock %}
+    </header>
+    {% block main %}
+    <main class="page {% block page_class %}{% endblock %}">
+        {% block content %}{% endblock %}
+    </main>
+    {% endblock %}
+</div>
+{% endblock %}
+{% block scripts %}
+    <script type="module" src="{{ static_url('js/core.js') }}"></script>
+{% endblock %}
+</body>
+</html>

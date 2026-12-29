@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · FileUpload{% endblock %}
+{% block page_class %}page-narrow{% endblock %}
+
+{% block content %}
+<section class="error-page">
+    <span class="code">Error {{ code }}</span>
+    <h1>{{ title }}</h1>
+    <p class="muted">{{ message }}</p>
+    <div class="row">
+        <a class="btn btn-primary" href="/">{{ icon('arrow-left') }} Back to start</a>
+    </div>
+</section>
+{% endblock %}

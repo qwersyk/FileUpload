@@ -1,0 +1,20 @@
+{% macro event_text(event) -%}
+{%- set labels = {
+    'passkey_added': 'Added passkey', 'passkey_removed': 'Removed passkey',
+    'passkey_login': 'Signed in with passkey', 'login': 'Signed in', 'login_failed': 'Failed sign-in attempt', 'upload': 'Uploaded',
+    'moved': 'Moved', 'deleted': 'Deleted', 'edited': 'Edited', 'share_created': 'Created share',
+    'share_updated': 'Changed share', 'share_deleted': 'Deleted share', 'share_paused': 'Paused share',
+    'share_resumed': 'Resumed share', 'token_created': 'Created token', 'access_revoked': 'Revoked access for',
+    'app_connected': 'Connected app', 'password_changed': 'Changed password',
+} -%}
+{{ labels[event.kind] or event.kind|replace('mcp_', 'Via app: ')|replace('_', ' ') }}{% if event.detail %} <strong>{{ event.detail }}</strong>{% endif %}
+{%- endmacro %}
+
+{% macro event_row(event, show_ip=false) %}
+<li data-event="{{ event.kind }}">
+    <span class="dot {% if event.kind == 'login_failed' %}is-warn{% elif event.kind == 'upload' %}is-ok{% endif %}"></span>
+    <span class="truncate">{{ event_text(event) }}{% if event.share_code %} in <span class="mono">{{ event.share_code }}</span>{% endif %}
+        <span class="faint actor">by {{ event.actor }}{% if show_ip and event.ip %} from {{ event.ip }}{% endif %}</span></span>
+    <time class="faint small" datetime="{{ event.created_at }}" data-relative></time>
+</li>
+{% endmacro %}

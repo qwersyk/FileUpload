@@ -1,0 +1,107 @@
+{# Create / edit dialog for a share. Driven by static/js/share-form.js. #}
+<dialog class="dialog" id="share-dialog" aria-labelledby="share-dialog-title">
+    <form class="dialog-form" id="share-form" data-mode="{{ user.prefs.mode }}" data-hours="{{ user.prefs.hours }}">
+        <div class="dialog-head">
+            <h2 id="share-dialog-title">New share</h2>
+            <button class="icon-btn" type="button" data-close aria-label="Close">{{ icon('x') }}</button>
+        </div>
+        <div class="dialog-body">
+            <div id="draft" hidden>
+                <div class="draft-actions">
+                    <button class="btn" type="button" id="pick-files">{{ icon('plus') }} Add files</button>
+                    <button class="btn" type="button" id="pick-folder">{{ icon('folder-plus') }} Add folder</button>
+                </div>
+                <input type="file" id="draft-files" hidden multiple>
+                <input type="file" id="draft-folder" hidden multiple webkitdirectory>
+                <ul id="draft-items" aria-live="polite" hidden></ul>
+            </div>
+            <div class="field">
+                <label for="sf-name">Name</label>
+                <input class="input" id="sf-name" name="custom_name" maxlength="100" placeholder="Project files">
+            </div>
+            <div class="field">
+                <label for="sf-mode">Visitor access</label>
+                <select id="sf-mode" class="input" name="mode">
+                    <option value="send">Download only</option>
+                    <option value="collect">Upload only</option>
+                    <option value="exchange">Upload and download</option>
+                    <option value="private" id="sf-private">No access</option>
+                </select>
+            </div>
+            <div class="form-grid pair">
+                <div class="field">
+                    <label for="sf-pin">PIN</label>
+                    <input class="input input-mono" id="sf-pin" name="pin_code" minlength="4" maxlength="64" autocomplete="off"
+                           placeholder="None" aria-describedby="sf-pin-hint">
+                    <span class="sr-only" id="sf-pin-hint">At least 4 characters.</span>
+                </div>
+                <div class="field">
+                    <label for="sf-expires">Closes</label>
+                    <select class="input" id="sf-expires" name="expires_choice">
+                        <option value="">Never</option>
+                        <option value="1">In 1 hour</option>
+                        <option value="24">In 1 day</option>
+                        <option value="168">In 7 days</option>
+                        <option value="720">In 30 days</option>
+                        <option value="custom">On a date…</option>
+                    </select>
+                    <input class="input" type="datetime-local" name="expires_at_local" aria-label="Closing date" hidden>
+                </div>
+            </div>
+
+            <fieldset id="sf-state" hidden>
+                <label class="check" id="sf-paused-row" hidden><input type="checkbox" name="paused"><b>Pause this share</b></label>
+                <label class="check" id="sf-remove-pin-row" hidden><input type="checkbox" name="remove_pin"><b>Remove the PIN</b></label>
+                <label class="check" id="sf-reset-row" hidden><input type="checkbox" name="reset_downloads"><b id="sf-reset-hint">Reset the download counter</b></label>
+            </fieldset>
+
+            <details class="more" id="sf-more">
+                <summary>More options</summary>
+                <div class="form-grid">
+                    <div class="field wide">
+                        <label for="sf-code">Custom code</label>
+                        <input class="input input-mono" id="sf-code" name="custom_code" maxlength="10"
+                               pattern="[A-Za-z0-9_\-]{2,10}" placeholder="Random" autocapitalize="none" spellcheck="false"
+                               aria-describedby="sf-code-hint">
+                        <span class="sr-only" id="sf-code-hint">Leave empty for a random code.</span>
+                    </div>
+                    <div class="field wide">
+                        <label for="sf-note">Message for visitors</label>
+                        <input class="input" id="sf-note" name="note" maxlength="500">
+                    </div>
+                    <div class="field">
+                        <label for="sf-types">Accepted files</label>
+                        <select class="input" id="sf-types" name="allowed_file_types">
+                            <option value="any">Any type</option>
+                            <option value="image">Images</option>
+                            <option value="video">Videos</option>
+                            <option value="audio">Audio</option>
+                            <option value="document">Documents</option>
+                            <option value="archive">Archives</option>
+                            <option value="image,video">Images and videos</option>
+                            <option value="image,video,audio">Media</option>
+                            <option value="document,archive">Documents and archives</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="sf-max-files">Item limit</label>
+                        <input class="input" id="sf-max-files" name="max_files" type="number" min="1" inputmode="numeric" placeholder="No limit">
+                    </div>
+                    <div class="field">
+                        <label for="sf-max-size">Total size, MB</label>
+                        <input class="input" id="sf-max-size" name="max_size_mb" type="number" min="1" inputmode="numeric" placeholder="No limit">
+                    </div>
+                    <div class="field">
+                        <label for="sf-max-downloads">Download limit</label>
+                        <input class="input" id="sf-max-downloads" name="max_downloads" type="number" min="1" inputmode="numeric" placeholder="No limit">
+                    </div>
+                    <label class="check wide"><input type="checkbox" name="admin_only"><b>Only signed-in users can open it</b></label>
+                </div>
+            </details>
+            <p class="alert alert-error" id="share-form-error" role="alert" hidden></p>
+        </div>
+        <div class="dialog-foot">
+            <button class="btn btn-primary" type="submit" id="share-form-submit">Create share</button>
+        </div>
+    </form>
+</dialog>

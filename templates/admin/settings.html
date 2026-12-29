@@ -1,0 +1,80 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Settings · FileUpload{% endblock %}
+{% block content %}
+<header class="page-head">
+    <div><h1>Settings</h1></div>
+</header>
+<div class="filters sections" role="group" aria-label="Settings">
+    {% for key, label in [('general','Sharing'), ('security','Security'), ('storage','Storage')] %}
+    <button data-section="{{ key }}" type="button">{{ label }}</button>
+    {% endfor %}
+</div>
+<div class="stack" data-pane="general">
+<section class="panel">
+    <form class="panel-body stack" id="prefs-form">
+        <div class="field">
+            <label for="pref-mode">Default access</label>
+            <select class="input" id="pref-mode" name="mode">
+                {% for mode, name in [('send', 'Download only'), ('collect', 'Upload only'), ('exchange', 'Upload and download')] %}
+                <option value="{{ mode }}" {% if user.prefs.mode==mode %}selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field">
+            <label for="pref-hours">Close links after</label>
+            <select class="input" id="pref-hours" name="hours">
+                {% for hours, name in [(1,'1 hour'),(24,'1 day'),(168,'7 days'),(720,'30 days'),(0,'Never')] %}
+                <option value="{{ hours }}" {% if user.prefs.hours==hours %}selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div><button class="btn btn-primary" type="submit">Save changes</button></div>
+    </form>
+</section>
+</div>
+<div class="stack" data-pane="security">
+<section class="panel">
+    <div class="panel-head">{{ icon('passkey') }}<h2>Passkeys</h2></div>
+    <div class="panel-body stack">
+        {% if not user.passkeys %}
+        <p class="alert alert-warn">Set PUBLIC_BASE_URL or PASSKEY_ORIGINS to your HTTPS address to enable passkeys.</p>
+        {% endif %}
+        {% for key in settings.keys %}
+        <div class="key-row" data-motion="key-{{ key.id }}">
+            <div><h3>{{ key.label }}</h3>
+            <p class="small muted">{{ key.rp_id }} · {% if key.last_used_at %}Used <time datetime="{{ key.last_used_at }}" data-relative></time>{% else %}Added <time datetime="{{ key.created_at }}" data-relative></time>{% endif %}</p></div>
+            {% if user.passkeys %}<button class="btn btn-sm btn-danger" type="button" data-remove-key="{{ key.id }}" data-label="{{ key.label }}">Remove</button>{% endif %}
+        </div>
+        {% endfor %}
+        {% if user.passkeys %}
+        <div><button class="btn btn-primary" type="button" id="add-key" hidden>{{ icon('plus') }} Add passkey</button>
+        <span class="muted small" id="key-unsupported">Use a browser with passkey support to add a key.</span></div>
+        {% endif %}
+    </div>
+</section>
+<details class="panel password-settings">
+    <summary class="panel-head">{{ icon('lock') }}<h2>Change password</h2>{{ icon('chevron-right') }}</summary>
+    <form class="panel-body stack" id="password-form" method="post" action="/admin/password">
+        {% for field, label in [('current','Current password'),('new','New password'),('repeat','Confirm new password')] %}
+        <div class="field">
+            <label for="pw-{{ field }}">{{ label }}</label>
+            <input class="input" id="pw-{{ field }}" name="{{ field }}" type="password" {% if field=='current' %}autocomplete="current-password"{% else %}autocomplete="new-password" minlength="10"{% endif %} required>
+        </div>
+        {% endfor %}
+        <span class="hint">Use at least 10 characters. Other browsers are signed out and connected apps are disconnected. Passkeys remain active.</span>
+        <p class="alert alert-error" id="password-error" role="alert" hidden></p>
+        <div><button class="btn btn-primary" type="submit">Change password</button></div>
+    </form>
+</details>
+</div>
+<div class="stack" data-pane="storage">
+<section class="panel">
+    <div class="panel-head">{{ icon('files') }}<h2>Storage</h2></div>
+    <div class="panel-body stack">
+        <p><strong>{{ settings.storage.bytes|filesize }}</strong> · {{ settings.storage['items'] }} items in {{ settings.storage.shares }} shares</p>
+        <p class="muted small">Closing a share keeps your files. Files with their own expiry are deleted automatically.</p>
+        <div><button class="btn" type="button" id="purge">Clear expired files</button></div>
+    </div>
+</section>
+</div>
+{% endblock %}

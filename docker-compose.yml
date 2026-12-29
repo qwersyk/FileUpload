@@ -1,0 +1,25 @@
+services:
+  fileupload:
+    build: .
+    ports:
+      - "${HOST_IP:-127.0.0.1}:${PORT:-3000}:${PORT:-3000}"
+    environment:
+      PORT: ${PORT:-3000}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-500}
+      MAX_TEXT_KB: ${MAX_TEXT_KB:-1024}
+      CODE_LENGTH: ${CODE_LENGTH:-10}
+      MCP_ENABLED: ${MCP_ENABLED:-true}
+      PASSKEY_ORIGINS: ${PASSKEY_ORIGINS:-}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-}
+    volumes:
+      - fileupload-data:/data
+      - fileupload-files:/app/uploads
+    restart: unless-stopped
+
+volumes:
+  fileupload-data:
+  fileupload-files:

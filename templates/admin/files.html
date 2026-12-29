@@ -1,0 +1,88 @@
+{% extends "admin/_layout.html" %}
+{% set library_kind = "file" if uploads %}
+{% block title %}Files · FileUpload{% endblock %}
+
+{% block content %}
+{% from "admin/_library.html" import tools, drop_target with context %}
+<h1 class="sr-only">All files</h1>
+{{ drop_target() }}
+{% if uploads %}
+<section class="file-library" data-library>
+    <div class="refine" id="filters" hidden>
+        <label class="field">Share
+            <select id="file-source" class="input" aria-label="Filter by share">
+                <option value="">All shares</option>
+                {% for share in shares %}
+                <option data-id="{{ share.id }}" value="{{ share.code }}">{{ share.name or '/' ~ share.code }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="field">Type
+            <select class="input" id="file-kind" aria-label="Filter by type">
+                <option value="all">Everything</option>
+                <option value="image">Images</option>
+                <option value="video,audio">Video and audio</option>
+                <option value="pdf,document,text">Documents</option>
+                <option value="code,html">Code and web pages</option>
+                <option value="archive">Archives</option>
+                <option value="link">Links</option>
+                <option value="note">Notes</option>
+                <option value="file">Other files</option>
+            </select>
+        </label>
+        <label class="field">Sort by
+            <select class="input" id="grid-order" aria-label="Sort files">
+                <option value="uploaded_at-desc">Newest first</option>
+                <option value="uploaded_at-asc">Oldest first</option>
+                <option value="name-asc">Name A–Z</option>
+                <option value="name-desc">Name Z–A</option>
+                <option value="size-desc">Largest first</option>
+                <option value="size-asc">Smallest first</option>
+                <option value="share_code-asc">Share A–Z</option>
+                <option value="share_code-desc">Share Z–A</option>
+            </select>
+        </label>
+    </div>
+    <div class="grid-tools">
+        <label><input type="checkbox" id="grid-all"> Select all</label>
+        <span id="results-count"></span>
+    </div>
+    <div class="selection-bar" role="toolbar" aria-label="Selected files" hidden>
+        <span id="file-count"></span>
+        <button class="btn btn-sm" type="button" id="move-selected">{{ icon('move') }} Move</button>
+        <button class="btn btn-sm" type="button" id="delete-selected">{{ icon('trash') }} Delete</button>
+        <button type="button" class="icon-btn" id="clear-selection" aria-label="Clear selection">{{ icon('x') }}</button>
+    </div>
+    <div class="panel table-wrap">
+        <table class="table" id="files-table">
+            <thead>
+                <tr>
+                    <th class="col-check"><label><input type="checkbox" id="select-all" aria-label="Select all"></label></th>
+                    <th><button type="button" data-sort="name">Name</button></th>
+                    <th class="col-share"><button type="button" data-sort="share_code">Share</button></th>
+                    <th class="col-num wide-only"><button type="button" data-sort="size">Size</button></th>
+                    <th class="wide-only" aria-sort="descending"><button type="button" data-sort="uploaded_at">Added</button></th>
+                    <th class="col-actions"><span class="sr-only">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+        <div class="empty" id="files-none" hidden>
+            <h2>Nothing matches</h2>
+            <button type="button" class="btn" id="clear-filters">Show all files</button>
+        </div>
+    </div>
+    <p class="library-count">{{ summary['items'] }} {{ 'item' if summary['items'] == 1 else 'items' }} · {{ summary.bytes|filesize }}</p>
+</section>
+{% else %}
+<section class="empty-library">
+    <img src="{{ static_url('favicon.svg') }}" alt="" width="52" height="52">
+    <h2>No files yet</h2>
+    <p>Drop files here or create a share to collect them.</p>
+    {{ tools("file", false) }}
+</section>
+{% endif %}
+{% include "_viewer.html" %}
+<script type="application/json" id="files-data">{{ uploads|tojson }}</script>
+{% include "_share_dialog.html" %}
+{% endblock %}

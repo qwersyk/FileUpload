@@ -1,0 +1,18 @@
+{% macro tools(kind, has_items) %}
+<div class="tools library-bar">
+    {% if has_items %}
+    <div class="search">
+        {{ icon('search') }}
+        <input class="input" type="search" id="{{ kind }}-search" placeholder="Search {{ kind }}s" aria-label="Search {{ kind }}s" aria-keyshortcuts="/">
+    </div>
+    <button type="button" class="tool" aria-label="Filters and sorting" title="Filters and sorting" aria-controls="filters" aria-expanded="false" data-refine>{{ icon('sliders') }}</button>
+    <button type="button" class="tool" aria-label="Grid view" data-layout="list">
+        {{ icon('grid', 'view-grid') }}{{ icon('list', 'view-list') }}
+    </button>
+    {% endif %}
+    <button class="btn btn-primary" type="button" data-library-create aria-label="New share">{{ icon('plus') }} <span>New share</span></button>
+</div>
+{% endmacro %}
+{% macro drop_target() %}
+<div class="drop-veil" aria-hidden="true"><div>{{ icon('folder-plus') }}<span>New share</span></div></div>
+{% endmacro %}

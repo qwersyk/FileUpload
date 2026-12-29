@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Sign in' if signing_in else 'Shared files' }} · FileUpload{% endblock %}
+{% block body_attrs %} class="welcome"{% endblock %}
+{% block body %}
+<main class="access">
+    {% if not current_user.is_authenticated %}
+    <section id="sign-panel" aria-labelledby="sign-heading" {% if not signing_in %}hidden{% endif %}>
+        <h1 id="sign-heading"><img src="{{ static_url('favicon.svg') }}" width="44" height="44" alt="">Sign in</h1>
+        <form id="login-form" method="post" action="/login">
+            {% if error %}<p class="alert alert-error" role="alert">{{ error }}</p>{% endif %}
+            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+            <div class="credentials">
+                <div class="entry-row">
+                    {{ icon('user') }}
+                    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="{{ username }}" placeholder="Username" aria-label="Username" required>
+                </div>
+                <div class="entry-row">
+                    {{ icon('lock') }}
+                    <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
+                    <button class="icon-btn" type="button" aria-label="Show password" id="show-password">{{ icon('eye') }}</button>
+                    <button class="btn btn-primary" type="submit" aria-label="Sign in" title="Sign in">{{ icon('arrow-right') }}</button>
+                </div>
+            </div>
+        </form>
+        {% if passkeys_enabled %}
+        <div id="key-entry" hidden>
+            <button class="btn" type="button" id="key-login">{{ icon('passkey') }} Sign in with a passkey</button>
+            <p class="alert alert-error" role="alert" id="key-error" hidden></p>
+        </div>
+        {% endif %}
+        <a class="mode-link" href="/" aria-controls="open-panel">Shared files</a>
+    </section>
+    {% endif %}
+    <section id="open-panel" aria-labelledby="open-heading" {% if signing_in %}hidden{% endif %}>
+        <h1 id="open-heading"><img src="{{ static_url('favicon.svg') }}" width="44" height="44" alt="">Shared files</h1>
+        <form class="stack" action="/api/go" method="get">
+            <label class="sr-only" for="code">Share code or link</label>
+            <div class="entry-row">
+                {{ icon('link') }}
+                <input id="code" name="code" placeholder="Enter a code or link" autocomplete="off" autocapitalize="none"
+                       spellcheck="false" maxlength="2048" required enterkeyhint="go" aria-describedby="code-error" {% if code_error %}aria-invalid="true"{% endif %}
+                       value="{{ code_value }}">
+                <button type="submit" class="btn btn-primary" aria-label="Open share">{{ icon('arrow-right') }}</button>
+            </div>
+            <p id="code-error" role="alert" {% if not code_error %}hidden{% endif %}>{{ code_error }}</p>
+        </form>
+        {% if current_user.is_authenticated %}
+        <a class="mode-link" href="/admin">My shares</a>
+        {% else %}
+        <a class="mode-link" href="{{ login_url }}" aria-controls="sign-panel">Sign in</a>
+        {% endif %}
+    </section>
+</main>
+{% endblock %}
+{% block scripts %}
+<script type="module" src="{{ static_url('js/home.js') }}"></script>
+{% if not current_user.is_authenticated %}
+<script type="module" src="{{ static_url('js/passkeys.js') }}"></script>
+{% endif %}
+{% endblock %}

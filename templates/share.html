@@ -1,0 +1,36 @@
+{% extends "admin/_layout.html" if payload.access.owner else "base.html" %}
+{% block title %}{{ payload.share.name or payload.share.code }} · FileUpload{% endblock %}
+
+{% block content %}
+<div id="folder-view" data-code="{{ payload.share.code }}">
+    {% if payload.access.owner %}
+    <a class="crumb-back" href="/admin">{{ icon('arrow-left') }} My shares</a>
+    {% endif %}
+    <header class="folder-head">
+        <div class="folder-title">
+            <h1>{{ payload.share.name or 'Shared files' }}</h1>
+            <div id="share-meta"></div>
+        </div>
+        <div class="folder-actions">
+            <div id="add-items"></div>
+            <button type="button" id="share-tag" title="Copy link">{{ icon('link') }} Copy link</button>
+            <button class="icon-btn" type="button" id="folder-options" data-menu aria-label="Share options" title="Share options">{{ icon('more') }}</button>
+        </div>
+        <p class="share-note" id="share-note" hidden></p>
+    </header>
+    <div id="folder-body">
+        <noscript><p class="alert alert-warn">This page needs JavaScript to show and upload files.</p></noscript>
+    </div>
+</div>
+
+<div class="drop-veil" aria-hidden="true"><div>{{ icon('upload') }}<span>Drop to upload</span></div></div>
+
+{% include "_viewer.html" %}
+<script type="application/json" id="share-data">{{ payload|tojson }}</script>
+
+
+{% if payload.access.owner %}{% include "_share_dialog.html" %}{% endif %}
+{% endblock %}
+{% block scripts %}
+<script type="module" src="{{ static_url('js/workspace.js') }}"></script>
+{% endblock %}
